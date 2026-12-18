@@ -23,7 +23,9 @@ async function knowledge({db,id,base,rounds,scope,digest,now}){
  const supplement=scope?rows.find(x=>x.scope===scope)?.source||'':'';
  const current=rounds.find(r=>r.id===scope);
  const notices=(await db.prepare("SELECT title,message FROM announcements WHERE competition_id=? AND audience='public' AND publish_at<=? ORDER BY publish_at DESC,id LIMIT 10").bind(id,now).all()).results;
- const version=await digest(JSON.stringify([base,rounds,rows,scope,notices]));
+ const records=(await db.prepare('SELECT title,details AS description FROM competition_prizes WHERE competition_id=? ORDER BY created_at,id').bind(id).all()).results;
+ const prizes=[...(meta.prizes||[]),...records.filter(x=>!(meta.prizes||[]).some(p=>p.title===x.title))];
+ const version=await digest(JSON.stringify([base,rounds,rows,scope,notices,prizes]));
  const parsed=A.extract(general);
  const start=localTime(base.registration_opens_at),end=localTime(base.registration_close);
  const min=meta.teamMin||1,max=meta.teamMax||10;
@@ -35,12 +37,13 @@ async function knowledge({db,id,base,rounds,scope,digest,now}){
   .flatMap(line=>A.dateList(line).slice(-1));
  const roundConflict=!!current&&(!sameTime(matched?.end,roundEnd)||!sameTime(extra.rounds[0]?.end,roundEnd)||ownDeadline.some(at=>!sameTime(at,roundEnd)));
  const cut=x=>x.split(/(?:^|\n)\s*(?:vòng\s+|round\s+\d)/iu)[0];
- const event={id,version,min,max,sizes:parsed.sizes||[min,max],location:meta.location,
+ const event={id,version,min,max,prizes,sizes:parsed.sizes||[min,max],location:meta.location,
   teamSource:parsed.teamSource||'Cấu hình đội thi · '+min+'–'+max+' thành viên',
-  start:start?.date,deadline:end.date,time:end.time,deadlineSource:parsed.deadlineSource||stamp(end)+' (UTC+7)',
+  start:start?.date,startTime:start?.time,startSource:start?stamp(start)+' (UTC+7)':undefined,
+  deadline:end.date,time:end.time,deadlineSource:parsed.deadlineSource||stamp(end)+' (UTC+7)',
   dateConflict:!sameTime(parsed.deadline,end)||!sameTime(parsed.start,start)||parsed.issues.length>0,
   general:[base.title,base.organization,cut(base.description),base.audience&&'Đối tượng: '+base.audience,
-   cut(general),...(meta.prizes||[]).map(p=>'Giải thưởng '+p.title+' '+p.description),
+   cut(general),...prizes.map(p=>'Giải thưởng '+p.title+' '+p.description),
    ...notices.map(n=>n.title+' · '+n.message)].filter(Boolean).join('\n'),
   rounds:rounds.map(r=>({id:r.id,name:r.name}))};
  const round={id:scope,name:current?.name||'Toàn cuộc thi',desc:src,end:roundEnd};
@@ -130,7 +133,12 @@ export async function handleAI({db,user,now,p,verb,req,json,err,readBody,cap,dig
   if(!question||!A.norm(question))return err(422,'Hãy nhập câu hỏi cụ thể, tối đa 800 ký tự.');
   const rows=(await db.prepare('SELECT faq FROM ai_questions WHERE competition_id=? AND scope=? AND version=? AND approved_at IS NOT NULL AND revoked_at IS NULL AND expires_at>? ORDER BY approved_at DESC LIMIT 200').bind(id,scope,kb.version,now).all()).results;
   const entries=rows.map(x=>({...JSON.parse(x.faq),event:id,round:scope,version:kb.version,state:'approved'}));
-  const out=await resolveQuestion({...kb,...state,entries,now},question,model);
+  const onlyRound=!scope&&rounds.length===1&&/\b(han nop|deadline|het han|han chot|nop.*(khi nao|may gio|bao gio|ngay nao))/.test(A.norm(question))&&!/dang k[yi]|dong don/.test(A.norm(question));
+  // A single-round calendar is unambiguous. The FAQ and the ticket stay in
+  // their original scope. Consult the separate round source for conflicts.
+  const calendar=onlyRound?await knowledge({...context,scope:rounds[0].id}):kb;
+  const out=await resolveQuestion({...kb,...state,round:onlyRound?{...kb.round,end:calendar.round.end,name:calendar.round.name}:kb.round,
+   roundConflict:calendar.roundConflict,entries,now},question,model);
   if(out.action!=='transfer')return json(out);
   const fingerprint=await digest(question.toLowerCase().normalize('NFC').replace(/\s+/g,' '));
   const insert=await db.prepare('INSERT OR IGNORE INTO ai_questions(id,competition_id,scope,requester,version,question,fingerprint,created_at) VALUES(?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),id,scope,user.id,kb.version,question,fingerprint,now).run();

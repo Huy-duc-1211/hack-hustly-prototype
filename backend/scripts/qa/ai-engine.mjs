@@ -91,3 +91,21 @@ for(const line of ['Kinh nghiệm dự án','Chưa có dự án nào.','Tôi ch�
 test('Ẩn email và số điện thoại',()=>assert.equal(A.redact('abc@foo.test và 0901234567'),'[ẩn email] và [ẩn số]'));
 test('Phản hồi cũ bị loại khi đổi vòng',()=>assert.deepEqual(A.activeFAQ([faq],event.id,0,1,now),[]));
 test('Không chấm dựa trên nội dung liên hệ',()=>assert.equal(A.evaluate([{label:'Dự án',weight:1}],'Email: du-an@domain.test').score,null));
+const metric=[{label:'Kết quả có số liệu',weight:35}];
+for(const value of ['Đạt\n32 lượt đăng ký.','Dat\r\n32 luot.','Thời gian giảm\n19,5%.','Tôi đã khảo sát\n25 người.']){
+ test('Gộp dòng của số đo '+value.replace(/\r?\n/,' '),()=>assert.equal(A.evaluate(metric,value).score,100));
+}
+for(const value of ['Đạt\n0912345678','Đạt\n2. Chứng nhận','Đạt.\n32 lượt','Đạt\n\n42 người','Chưa đạt\n32 lượt','Đạt\n2) Đã hoàn tất']){
+ test('Không gộp dòng '+value.replace(/\n/g,' '),()=>assert.equal(A.evaluate(metric,value).score,0));
+}
+check('Giờ mở theo UTC+7','Mấy giờ mở đơn?',/09:30/,{event:{...event,start:'2027-01-01',startTime:'09:30'}});
+check('Lãng phí sách không phải phí thi','Mất phí thi không?',/Miễn phí/,{event:{...event,general:'Giảm lãng phí sách. Miễn phí thi.'}});
+check('Kinh phí giải thưởng không phải phí thi','Lệ phí?',/Miễn phí/,{event:{...event,general:'Miễn phí tham gia. Hỗ trợ kinh phí 10 triệu đồng.'}});
+check('Phí riêng không suy ra từ phí đăng ký','Phí gửi xe bao nhiêu?',null,{},'transfer');
+check('Giải theo hạng','Giải thưởng cho giải nhì?',/2 triệu/,{event:{...event,prizes:[{title:'Giải nhất',description:'5 triệu'},{title:'Giải nhì',description:'2 triệu'}]}});
+check('Hạng giải không có trong danh sách','Giải ba là gì?',null,{event:{...event,prizes:[{title:'Giải nhất',description:'5 triệu'}]}},'transfer');
+test('Không lặp hướng dẫn từ tài liệu và mô tả vòng',()=>{
+ const rule='Chấp nhận link Figma có tương tác. Ảnh tĩnh không thay thế demo.';
+ const out=A.answer({event,round:{...round,desc:rule+'\n'+rule}},'Chỉ nộp ảnh tĩnh thay cho demo được không?');
+ assert.equal(out.body,rule);
+});

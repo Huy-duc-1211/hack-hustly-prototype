@@ -216,18 +216,27 @@ async function readFile(f){
    return section(body+'<details><summary>Duyệt cho câu hỏi tương tự</summary>'+para(faq.q)+para(faq.a)+small('Chỉ duyệt thông tin dùng chung, không có tên đội hoặc dữ liệu riêng. Hiệu lực 30 ngày trong phạm vi này.')+button('approve','Duyệt dùng chung',id)+'</details>');
   }).join('')||small('Chưa có câu hỏi chuyển tới BTC.');
  }
+ let inboxRequest=0;
  async function refresh(){
-  const out=field('history');
+  const out=field('history'),request=++inboxRequest;
   const data=await call('inbox');
-  if(!out?.isConnected)return;
+  if(!out?.isConnected||request!==inboxRequest)return;
+  // Preserve drafts typed while another response or refresh was in flight.
+  // Only restore the same still-open ticket in this signed-in panel.
+  const drafts=new Map([...out.querySelectorAll('textarea')].map(el=>[el.id,el.value]));
+  const focus=out.contains(document.activeElement)?document.activeElement.id:null;
   items=data.items;out.innerHTML=historyHTML(items);
+  for(const el of out.querySelectorAll('textarea')){
+   if(drafts.has(el.id))el.value=drafts.get(el.id);
+   if(el.id===focus)el.focus({preventScroll:true});
+  }
  }
  async function open(which,b){
   origin=b;mode=which;view=s.page+'-'+s.tab;
   const m=model(),i=s.hostRound==='build'?0:Number(s.hostRound?.split('-')[1])-2;
   scope=(s.page==='host'&&s.tab==='teams'?m.rounds[i]?.id:!m.owner&&s.tab==='rounds'?v47RealRounds.selected()?.id:'')||'';
   if(mode==='review'&&!scope)scope=m.rounds.find(r=>r.submission_kind==='link')?.id||m.rounds[0]?.id||'';
-  kind=/proposal|đề xuất|giải pháp/i.test(name(scope))?'proposal':'cv';
+  kind='';
   if(which==='ask'||which==='inbox'){
    const ask=which==='ask';
    shell(ask?'Hỏi về cuộc thi':'Câu hỏi thí sinh',
@@ -255,6 +264,12 @@ async function readFile(f){
     (kb.warnings.length?section('<b>Khác thể lệ</b>'+para(kb.warnings.join('\n'))+small('BTC vẫn có thể giữ cấu hình đang dùng.')):small(kb.source?'Chưa thấy sai khác ở các trường đọc được.':'Chưa có tài liệu bổ sung. AI vẫn dùng thông tin cuộc thi.'))+
     (scope?button('review-scope','Rà soát bài vòng này'):'');
    return;
+  }
+  if(!kind){
+   const brief=(name(scope)+' '+kb.description).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase();
+   const cv=/\b(cv|resume|curriculum vitae|so yeu ly lich)\b/.test(brief);
+   const proposal=/\b(proposal|de xuat|giai phap|nguyen mau|ke hoach|phuong an|demo|luan cu|pitch|goi von)\b/.test(brief);
+   kind=proposal&&!cv?'proposal':'cv';
   }
   const data=await call('scores',{scope,kind});
   if(t!==ticket||!field('tools'))return;
@@ -300,21 +315,24 @@ async function readFile(f){
   if(['rules','review','inbox','ask'].includes(action))return open(action,b);
   if(action==='refresh')return refresh();
   if(action==='save'){
+   const current=ticket;
    const saved=await call('rules',{scope,source:field('source').value});
    comparison=saved.comparison;warn();
+   if(current!==ticket||!keepOpen())return;
    await toolsView();state('Đã lưu nguồn trả lời.');return;
   }
   if(action==='review-scope'||action==='rules-scope'){mode=action.split('-')[0];return toolsView()}
   if(action==='check')return check(key);
   if(action==='send'){
-   const question=field('question').value.trim(),out=field('result');
+   const question=field('question').value.trim(),out=field('result'),current=ticket;
    out.textContent='Đang tra cứu…';
    const a=await call('ask',{scope,question});
    if(!out.isConnected)return;
+   if(current!==ticket){if(a.queued)await refresh();return}
    out.innerHTML=section(para(a.body)+
     (a.queued?small(a.duplicate?'Đã có câu hỏi này trong hàng chờ.':'Đã chuyển tới BTC.'):a.source?small('Nguồn · '+a.source):'')+
     (a.quote&&a.quote!==a.body?'<details><summary>Xem căn cứ</summary>'+para(a.quote)+'</details>':''));
-   if(a.queued){field('question').value='';await refresh()}
+   if(a.queued){if(field('question').value.trim()===question)field('question').value='';await refresh()}
    return;
   }
   if(['reply','approve','revoke'].includes(action)){
@@ -346,7 +364,7 @@ async function readFile(f){
    const id=e.target.id;
    if(e.target.closest('#create-basic,#host-info-form'))setTimeout(warn,0);
    if(id==='ai-scope'){
-    scope=e.target.value;
+    scope=e.target.value;kind='';ticket++;
     if(mode==='ask'){field('result').replaceChildren();return}
     await toolsView();
    }

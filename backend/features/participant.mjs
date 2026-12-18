@@ -31,7 +31,15 @@ function parseRegistration(body,account){
  return {team,note,details:{slogan,leader:account.handle,members:names}};
 }
 export async function registerParticipant({db,contestId,account,body,now}){
- const app=parseRegistration(body,account);
+ const ids=body.inviteIds;
+ const verified=ids!==undefined;
+ if(verified&&(!Array.isArray(ids)||ids.length>MAX_MEMBERS||new Set(ids).size!==ids.length||ids.some(x=>typeof x!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x))||body.members!==undefined))return denied(422,'Danh sách thành viên chưa hợp lệ.');
+ const markers=verified&&ids.length?ids.map(()=>'?').join(','):null;
+ const claimable=markers?" FROM competition_team_invites ti JOIN accounts a ON a.id=ti.invitee_id WHERE ti.competition_id=? AND ti.leader_id=? AND ti.status='accepted' AND ti.entry_id IS NULL AND ti.id IN ("+markers+") AND NOT EXISTS (SELECT 1 FROM entries busy WHERE busy.competition_id=ti.competition_id AND busy.account_id=ti.invitee_id) AND NOT EXISTS (SELECT 1 FROM competition_team_invites busy WHERE busy.competition_id=ti.competition_id AND busy.invitee_id=ti.invitee_id AND busy.entry_id IS NOT NULL)":'';
+ const qualifiers=markers?[contestId,account.id,...ids]:[];
+ const members=markers?(await db.prepare('SELECT a.handle'+claimable+' ORDER BY ti.created_at,ti.id').bind(...qualifiers).all()).results.map(x=>x.handle):[];
+ if(verified&&members.length!==ids.length)return denied(409,'Tất cả thành viên phải chấp nhận lời mời và chưa có đội trong cuộc thi.');
+ const app=parseRegistration(verified?{...body,members}:body,account);
  if(!app)return denied(422,'Tên đội, khẩu hiệu hoặc danh sách thành viên không hợp lệ.');
  const meta=await db.prepare('SELECT configuration,revision FROM competition_organizer WHERE competition_id=?').bind(contestId).first();
  let conf={};try{conf=JSON.parse(meta?.configuration??'{}');}catch{}
@@ -43,8 +51,13 @@ export async function registerParticipant({db,contestId,account,body,now}){
  if(qs.length)app.details.answers=qs.map((question,i)=>({question,answer:clean(answers[i],900,1)}));
  const id=crypto.randomUUID();
  // The deadline and published state are checked in the same statement as the write.
- const result=await db.prepare("INSERT INTO entries(id,competition_id,account_id,team,note,created_at,application_json) SELECT ?,id,?,?,?,?,? FROM competitions WHERE id=? AND visibility='published' AND registration_close>? AND owner_id<>? AND COALESCE((SELECT registration_opens_at FROM competition_organizer WHERE competition_id=competitions.id),0)<=? AND COALESCE((SELECT revision FROM competition_organizer WHERE competition_id=competitions.id),0)=? ON CONFLICT(competition_id,account_id) DO NOTHING")
-   .bind(id,account.id,app.team,app.note,now,JSON.stringify(app.details),contestId,now,account.id,now,meta?.revision??0).run();
+ const insert=db.prepare("INSERT INTO entries(id,competition_id,account_id,team,note,created_at,application_json) SELECT ?,id,?,?,?,?,? FROM competitions WHERE id=? AND visibility='published' AND registration_close>? AND owner_id<>? AND COALESCE((SELECT registration_opens_at FROM competition_organizer WHERE competition_id=competitions.id),0)<=? AND COALESCE((SELECT revision FROM competition_organizer WHERE competition_id=competitions.id),0)=? AND NOT EXISTS (SELECT 1 FROM competition_team_invites ti WHERE ti.competition_id=competitions.id AND ti.invitee_id=? AND ti.entry_id IS NOT NULL)"+(markers?' AND (SELECT COUNT(*)'+claimable+')=?':'')+" ON CONFLICT(competition_id,account_id) DO NOTHING")
+   .bind(id,account.id,app.team,app.note,now,JSON.stringify(app.details),contestId,now,account.id,now,meta?.revision??0,account.id,...(markers?[...qualifiers,ids.length]:[]));
+ let result;
+ if(markers){
+  const link=db.prepare("UPDATE competition_team_invites SET entry_id=?,updated_at=? WHERE competition_id=? AND leader_id=? AND status='accepted' AND entry_id IS NULL AND id IN ("+markers+") AND EXISTS(SELECT 1 FROM entries WHERE id=?)").bind(id,now,contestId,account.id,...ids,id);
+  [result]=await db.batch([insert,link]);
+ }else result=await insert.run();
  if(!(result.meta?.changes>0))return denied(409,'Đã đăng ký hoặc đã đóng đăng ký.');
  return {status:201,data:{id,receipt:{id,received_at:now}}};
 }

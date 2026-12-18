@@ -1,3 +1,4 @@
+import addV47RealTeams from './real-teams.mjs';
 /* Additional v47 API/auth glue, applied only to the exact preserved prototype snapshot. */
 import {createHash} from "node:crypto";
 import {scopeV47App} from "./session-scope.mjs";
@@ -10,6 +11,7 @@ import addEventAccuracy from "./event-accuracy.mjs";
 import addHostTeams from "./host-teams.mjs";
 import addHostNotices from "./host-notices.mjs";
 import addV47ResultTools from "./host-results-tools.mjs";
+import addProjectContent from "./project-content.mjs";
 import addProjectManagement from "./project-management.mjs";
 import addProfileReport from "./profile-report.mjs";
 import patchNotificationPreferences from "./notification-preferences.mjs";
@@ -119,7 +121,7 @@ export default function buildV47(source){
  const assembled=out+lines.slice(cursor).join("");
  const original=addLogout(assembled);
  const onData=addCatalog(addV47ContestPublish(addV47Activity(original)));
- const projects=addProfileReport(addProjectManagement(addProjectWrites(onData)));
+ const projects=addProjectContent(addProfileReport(addProjectManagement(addProjectWrites(onData))));
  const events=addHostNotices(addHostTeams(addEventAccuracy(projects)));
- return scopeV47App(patchNotificationPreferences(addV47ResultTools(events)));
+ return scopeV47App(patchNotificationPreferences(addV47RealTeams(addV47ResultTools(events))));
 }

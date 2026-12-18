@@ -1,3 +1,4 @@
+import {handleTeamInvites} from './features/team-invites.mjs';
 import {handleNotificationPreferences} from './features/notification-preferences.mjs';
 import {handleSampleBoundary} from './features/sample-boundary.mjs';
 import {handleV47Samples} from './features/v47-samples.mjs';
@@ -99,6 +100,8 @@ async function api(req,env,url){
  if(pdf)return pdf;
  const organizer=await handleOrganizer({db,user,now,p,verb,req,json,err,readBody,cap});
  if(organizer)return organizer;
+ const teamInvites=await handleTeamInvites({db,user,now,p,verb,req,json,err,readBody,cap});
+ if(teamInvites)return teamInvites;
  const prefs=await handleNotificationPreferences({db,user,p,verb,req,readBody,json,err});
  if(prefs)return prefs;
  const engagement=await handleEngagement({db,user,now,p,verb,req,json,err,readBody});
@@ -119,9 +122,12 @@ async function api(req,env,url){
   if(!contest)return err(404,'Không tìm thấy cuộc thi.');
   const owner=!!user&&contest.owner_id===user.id;
   const entry=user?await db.prepare('SELECT '+entryRecord+' FROM entries WHERE competition_id=? AND account_id=?').bind(id,user.id).first():null;
-  if(!owner&&!entry&&contest.visibility!=='published')return err(404,'Không tìm thấy cuộc thi.');
+  const joined=!entry&&user?await db.prepare("SELECT e.id,e.team,e.status,e.review,e.project_url,e.created_at,e.application_json,e.submission_receipt_id,e.submitted_at,e.submission_filename FROM entries e JOIN competition_team_invites i ON i.entry_id=e.id AND i.competition_id=e.competition_id WHERE e.competition_id=? AND i.invitee_id=?").bind(id,user.id).first():null;
+  if(!owner&&!entry&&!joined&&contest.visibility!=='published')return err(404,'Không tìm thấy cuộc thi.');
   const {owner_id,...view}=contest;
-  return json({competition:view,owner,entry:participantEntry(entry)});
+  const shared=participantEntry(joined);
+  if(shared?.registration)delete shared.registration.answers;
+  return json({competition:view,owner,entry:entry?participantEntry(entry):shared,...(shared?{entry_role:'member'}:{})});
  }
  if(!user)return err(401,'Hãy đăng nhập để tiếp tục.');
  if(p==='/api/competition-suggestions'&&verb==='POST'){
@@ -148,7 +154,7 @@ async function api(req,env,url){
   const fields='c.id,c.title,c.organization,c.registration_close,c.submission_close,c.visibility,c.created_at,c.competition_type,c.category,c.organizer_type,c.audience,COALESCE(o.registration_opens_at,0) AS registration_open';
   const config='LEFT JOIN competition_organizer o ON o.competition_id=c.id';
   const own=await db.prepare(`SELECT ${fields},c.description,c.v47_sample_key FROM competitions c ${config} WHERE c.owner_id=? ORDER BY c.created_at DESC,c.id DESC LIMIT 100`).bind(user.id).all();
-  const enrolled=await db.prepare(`SELECT ${fields},e.id AS entry_id,e.status FROM entries e JOIN competitions c ON c.id=e.competition_id ${config} WHERE e.account_id=? AND c.v47_sample_key IS NULL ORDER BY e.created_at DESC,e.id DESC LIMIT 100`).bind(user.id).all();
+  const enrolled=await db.prepare(`SELECT ${fields},e.id AS entry_id,e.status FROM entries e JOIN competitions c ON c.id=e.competition_id ${config} WHERE (e.account_id=? OR EXISTS(SELECT 1 FROM competition_team_invites ti WHERE ti.competition_id=e.competition_id AND ti.entry_id=e.id AND ti.invitee_id=?)) AND c.v47_sample_key IS NULL ORDER BY e.created_at DESC,e.id DESC LIMIT 100`).bind(user.id,user.id).all();
   return json({viewer:user.handle,organized:own.results,enrolled:enrolled.results},200,{'Cache-Control':'private, no-store',Vary:'Cookie'});
  }
  const match=p.match(/^\/api\/competitions\/([a-f0-9-]{36})(?:\/(entries|close)(?:\/([a-f0-9-]{36})\/(advance|submit|review))?)?$/);

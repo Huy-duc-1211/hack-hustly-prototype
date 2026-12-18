@@ -27,8 +27,8 @@ export async function handlePdf({db,user,now,p,verb,req,json,err}){
  if(!m)return null;
  if(!user)return err(401,'Hãy đăng nhập để tiếp tục.');
  const [,contestId,entryId]=m;
- const check=await db.prepare('SELECT e.account_id,c.owner_id FROM entries e JOIN competitions c ON c.id=e.competition_id WHERE e.id=? AND e.competition_id=?').bind(entryId,contestId).first();
- if(!check||(![check.account_id,check.owner_id].includes(user.id)))return err(404,'Không tìm thấy bài nộp.');
+ const check=await db.prepare('SELECT e.account_id,c.owner_id,EXISTS(SELECT 1 FROM competition_team_invites i WHERE i.entry_id=e.id AND i.competition_id=e.competition_id AND i.invitee_id=?) AS member FROM entries e JOIN competitions c ON c.id=e.competition_id WHERE e.id=? AND e.competition_id=?').bind(user.id,entryId,contestId).first();
+ if(!check||(!check.member&&![check.account_id,check.owner_id].includes(user.id)))return err(404,'Không tìm thấy bài nộp.');
  if(verb==='GET'){
   const row=await db.prepare('SELECT submission_pdf,submission_filename FROM entries WHERE id=? AND competition_id=?').bind(entryId,contestId).first();
   if(!row?.submission_pdf)return err(404,'Không tìm thấy tệp PDF.');

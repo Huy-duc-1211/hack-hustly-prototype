@@ -1,3 +1,4 @@
+import {readProjectCreate,mediaStatements,listProjectMedia,listMilestones,contentRoute,projectContent} from './project-content.mjs';
 const UUID='[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 const uuid=new RegExp('^'+UUID+'$');
 const urlPattern=new RegExp('^/api/projects/('+UUID+')(?:/(applications|settings|follow|comments|reports|withdraw)(?:/('+UUID+')/decide)?)?$');
@@ -17,11 +18,13 @@ const safeLink=v=>{
  try{const u=new URL(v.trim());return u.protocol==='https:'&&!u.username&&!u.password&&u.hostname?u.href:null;}catch{return null;}
 };
 const baseFields=`p.id,p.title,p.description,p.project_type,p.duration,p.start_date,p.end_date,p.visibility,p.recruiting,p.status,p.links,p.questions,p.created_at,p.updated_at,o.handle AS lead,
+  (SELECT id FROM project_media m WHERE m.project_id=p.id AND m.slot=0) AS cover_id,
   (SELECT COUNT(*) FROM project_follows f WHERE f.project_id=p.id) AS followers,
   (SELECT COUNT(*) FROM project_applications a WHERE a.project_id=p.id AND a.status='accepted')+1 AS members,
   (SELECT COALESCE(SUM(r.seats),0) FROM project_roles r WHERE r.project_id=p.id)+1 AS capacity,
   (SELECT COUNT(*) FROM project_comments c WHERE c.project_id=p.id) AS comment_count`;
 const listShare=`p.id,p.title,p.description,p.project_type,p.duration,p.start_date,p.end_date,p.visibility,p.recruiting,p.status,p.created_at,p.updated_at,o.handle AS lead,
+  (SELECT id FROM project_media m WHERE m.project_id=p.id AND m.slot=0) AS cover_id,
   (SELECT COUNT(*) FROM project_follows f WHERE f.project_id=p.id) AS followers,
   (SELECT COUNT(*) FROM project_applications a WHERE a.project_id=p.id AND a.status='accepted')+1 AS members,
   (SELECT COALESCE(SUM(r.seats),0) FROM project_roles r WHERE r.project_id=p.id)+1 AS capacity`;
@@ -76,11 +79,11 @@ export async function projectsApi(req,{db,user,readBody,json,err,cap,now=Date.no
  if(path==='/api/projects'&&method==='POST'){
   if(!user)return err(401,'Hãy đăng nhập để tạo dự án.');
   if(!await cap(db,'project-create:'+user.id,10,now))return err(429,'Bạn thử lại sau ít phút.');
-  const b=validateProject(await readBody(req));if(!b)return err(422,'Thông tin dự án chưa hợp lệ. Tuyển thành viên cần dự án công khai và ít nhất một vai trò.');
+  const {payload,media}=await readProjectCreate(req,readBody);const b=validateProject(payload);if(!b)return err(422,'Thông tin dự án chưa hợp lệ. Tuyển thành viên cần dự án công khai và ít nhất một vai trò.');
   const id=crypto.randomUUID();
   const stmts=[db.prepare('INSERT INTO projects(id,owner_id,title,description,project_type,duration,start_date,end_date,visibility,recruiting,links,questions,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,user.id,b.title,b.description,b.type,b.duration,b.start,b.end,b.visibility,+b.recruiting,JSON.stringify(b.links),JSON.stringify(b.questions),now,now)];
   for(const [index,r] of b.roles.entries())stmts.push(db.prepare('INSERT INTO project_roles(id,project_id,name,seats,skills,display_order) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),id,r.name,r.seats,JSON.stringify(r.skills),index));
-  await db.batch(stmts);
+  await db.batch([...stmts,...mediaStatements(db,id,media,now)]);
   return json({id},201);
  }
  if(path==='/api/projects/mine'&&method==='GET'){
@@ -90,23 +93,26 @@ export async function projectsApi(req,{db,user,readBody,json,err,cap,now=Date.no
   const followed=await db.prepare(`${listProjection} FROM project_follows f JOIN projects p ON p.id=f.project_id JOIN accounts o ON o.id=p.owner_id WHERE f.account_id=? AND p.visibility='public' AND p.v47_sample_key IS NULL ORDER BY f.created_at DESC,p.id DESC LIMIT 100`).bind(user.id).all();
   return json({viewer:user.handle,owned:own.results,applications:joined.results,followed:followed.results},200,{'Cache-Control':'private, no-store',Vary:'Cookie'});
  }
- const m=path.match(urlPattern);
+ const mediaOrTimeline=path.match(contentRoute);
+ const m=mediaOrTimeline||path.match(urlPattern);
  if(!m)return err(404,'Không tìm thấy dự án.');
  const [,id,area,applicationId]=m;
- if(applicationId&&area!=='applications')return err(404,'Không tìm thấy thao tác.');
- const project=await db.prepare(`SELECT p.owner_id,${baseFields} FROM projects p JOIN accounts o ON o.id=p.owner_id WHERE p.id=?`).bind(id).first();
+ if(!mediaOrTimeline&&applicationId&&area!=='applications')return err(404,'Không tìm thấy thao tác.');
+ const project=await db.prepare(`SELECT p.owner_id,p.v47_sample_key,${baseFields} FROM projects p JOIN accounts o ON o.id=p.owner_id WHERE p.id=?`).bind(id).first();
  if(!project)return err(404,'Không tìm thấy dự án.');
  const owner=!!user&&project.owner_id===user.id;
  const own=user?await db.prepare(ownApplication).bind(id,user.id).first():null;
  const member=owner||own?.status==='accepted';
  if(project.visibility==='private'&&!member)return err(404,'Không tìm thấy dự án.');
+ if(mediaOrTimeline)return projectContent(req,{db,user,readBody,json,err,cap,now,id,area,ref:applicationId,project,owner});
  if(!area&&method==='GET'){
   const roles=(await db.prepare(roleList).bind(id).all()).results.map(r=>({...r,skills:JSON.parse(r.skills)}));
   const followed=user?!!await db.prepare('SELECT 1 FROM project_follows WHERE project_id=? AND account_id=?').bind(id,user.id).first():false;
   // Only the owner and accepted participants can see individual teammate handles.
   const teammates=member?(await db.prepare("SELECT a.handle,r.name AS role FROM project_applications x JOIN accounts a ON a.id=x.applicant_id JOIN project_roles r ON r.id=x.role_id WHERE x.project_id=? AND x.status='accepted' ORDER BY x.updated_at ASC LIMIT 80").bind(id).all()).results:[];
-  const {owner_id,...view}=project;
-  return json({project:{...view,links:JSON.parse(view.links),questions:JSON.parse(view.questions)},roles,owner,member,followed,teammates,application:hydrateApp(own)});
+  const {owner_id,v47_sample_key,...view}=project;
+  const [media,milestones]=user?await Promise.all([listProjectMedia(db,id),listMilestones(db,id)]):[[],[]];
+  return json({project:{...view,links:JSON.parse(view.links),questions:JSON.parse(view.questions)},roles,owner,member,followed,teammates,media,milestones,application:hydrateApp(own)});
  }
  if(area==='comments'&&method==='GET'){
   const rows=await db.prepare('SELECT c.id,c.body,c.created_at,a.handle AS author FROM project_comments c JOIN accounts a ON a.id=c.author_id WHERE c.project_id=? ORDER BY c.created_at DESC,c.id DESC LIMIT 100').bind(id).all();

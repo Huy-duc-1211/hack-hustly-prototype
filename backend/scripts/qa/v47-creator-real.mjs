@@ -11,6 +11,8 @@ const {chromium}=createRequire(import.meta.url)('playwright');
 const h=await startHarness(root);
 await seedV47(h);
 let browser;
+const withBanner=process.env.V47_QA_BANNER==='1';
+const cover=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR+QAAAAASUVORK5CYII=','base64');
 const ids=['8f60a53a-24b2-455a-ae02-6346d40142cf','14002697-b0f2-49d3-a7f4-d529bb339753'];
 const paths=ids.map(id=>'/competitions/'+id);
 const organizerPath=i=>'/api'+paths[i]+'/organizer';
@@ -70,6 +72,10 @@ try{
  await P.locator('#newTitle').fill(title);
  await P.locator('#newOrg').fill('TEST Local');
  await P.locator('#newDesc').fill('TEST real synthetic v47 description');
+ if(withBanner){
+  await P.locator('#newBanner').setInputFiles({name:'test-cover.png',mimeType:'image/png',buffer:cover});
+  await P.waitForFunction(()=>document.querySelector('#preview-banner-image')?.naturalWidth===1);
+ }
  async function selectFirst(sel){
   const v=await P.locator(sel+' option').evaluateAll(xs=>xs.find(o=>o.value&&!o.disabled)?.value||'');
   assert.ok(v,sel);
@@ -85,7 +91,7 @@ try{
  await selectFirst('#createType');
  await P.locator('#createDateStartText').fill(clock(2));
  await P.locator('#createDateEndText').fill(clock(10));
- await P.locator('#createAppStartText').fill(clock(0));
+ await P.locator('#createAppStartText').fill(clock(withBanner?-1:0));
  await P.locator('#createAppEndText').fill(clock(1));
  await P.locator('#createSite').fill('https://example.test');
  await P.locator('#newMin').fill('1');
@@ -123,6 +129,42 @@ try{
  assert.equal((await call('/api/mine',200,{session:hostA.session})).data.organized.some(c=>c.id===id),true);
  assert.equal((await call('/api/mine',200,{session:hostB.session})).data.organized.some(c=>c.id===id),false);
  console.log('PASS original v47 Back/preview/consent wizard creates real D1 draft and publishes into canonical detail and owner Activity.');
+ if(withBanner){
+  const picture='/api/competitions/'+id+'/banner';
+  await P.waitForFunction(url=>[...document.images].some(i=>i.getAttribute('src')===url&&i.complete&&i.naturalWidth===1),picture);
+  await T.goto(h.url+'/competitions/'+id);
+  await T.waitForFunction(url=>[...document.images].some(i=>i.getAttribute('src')===url&&i.complete&&i.naturalWidth===1),picture);
+  await T.reload();await T.waitForFunction(url=>[...document.images].some(i=>i.getAttribute('src')===url&&i.naturalWidth===1),picture);
+  await T.goto(h.url+'/');await T.locator('.home-listcard').first().waitFor();
+  await T.locator('#query').fill(title);await T.locator('#search button[type=submit],#search button.primary').first().click();
+  await T.locator('[data-a="real-competition:'+id+'"] img').first().waitFor();
+  const req=async (ref,session)=>fetch(h.url+ref,{headers:session?{Cookie:session}:{}});
+  const delivered=await req(picture,entrant.session);
+  assert.equal(delivered.status,200);assert.equal(delivered.headers.get('content-type'),'image/png');assert.equal(delivered.headers.get('cache-control'),'private, no-store');
+  assert.equal(delivered.headers.get('x-content-type-options'),'nosniff');assert.deepEqual(Buffer.from(await delivered.arrayBuffer()),cover);
+  assert.equal((await req(picture)).status,401);
+  for(const old of ids)assert.equal((await req('/api/competitions/'+old+'/banner',hostA.session)).status,404);
+  const originalRows=await call('/api/v47-samples',200,{session:hostA.session});
+  assert.equal((await req('/api/competitions/'+originalRows.data.competitions[0].id+'/banner',hostA.session)).status,404);
+  await call(picture,405,{session:hostA.session,body:{}});
+  await call('/api/competitions/'+id+'/entries',201,{session:entrant.session,body:{team:'Cover fixture entry',note:'Synthetic',slogan:'No production access.',answers:['Local response']}});
+  await call('/api/competitions/'+id+'/close',200,{session:hostA.session,body:{}});
+  assert.equal((await req(picture,hostA.session)).status,200);assert.equal((await req(picture,entrant.session)).status,200);assert.equal((await req(picture,hostB.session)).status,404);
+  console.log('PASS preview, native protected detail including reload, Home card, byte-identical authenticated cover; archived owner/entrant authorized but unrelated account denied, prior fixtures unchanged.');
+  const now=Date.now(),payload={title:'Atomic Banner QA',organization:'Synthetic',description:'Synthetic',registrationOpen:now-86400000,registrationClose:now+86400000,submissionClose:now+2*86400000,rounds:[{name:'Final',starts_at:now+86400000,ends_at:now+2*86400000,submission_kind:'link'}]};
+  const draft=(await call('/api/organizer/drafts',201,{session:hostA.session,body:{configuration:payload}})).data;
+  const post=(bytes,session=hostA.session,revision=draft.revision)=>{
+   const body=new FormData;body.set('configuration',JSON.stringify({revision}));body.set('cover',new Blob([bytes],{type:'image/png'}),'cover.png');
+   return fetch(h.url+'/api/organizer/drafts/'+draft.id+'/publish',{method:'POST',headers:{Origin:h.url,Cookie:session},body});
+  };
+  assert.equal((await post(cover,hostB.session)).status,404);assert.equal((await post(cover,hostA.session,draft.revision+1)).status,409);
+  assert.equal((await post(cover.subarray(0,24))).status,422);assert.equal((await post(Buffer.alloc(384*1024+1))).status,413);
+  assert.equal(h.sqlite.prepare('SELECT count(*) AS n FROM competitions WHERE id=?').get(draft.id).n,0);assert.equal(h.sqlite.prepare('SELECT count(*) AS n FROM competition_banners WHERE competition_id=?').get(draft.id).n,0);
+  assert.equal((await req('/api/competitions/'+draft.id+'/banner',hostA.session)).status,404);
+  const duplicate=await Promise.all([post(cover),post(cover)]);assert.deepEqual(duplicate.map(a=>a.status).sort(),[201,409]);
+  assert.equal(h.sqlite.prepare('SELECT count(*) AS n FROM competition_banners WHERE competition_id=?').get(draft.id).n,1);
+  console.log('PASS atomic publish with cover (wrong owner, stale revision, invalid/oversize binary, no prepublication exposure or partial state, racing publish made one cover).');
+ }
  assert.deepEqual(errors,[]);
  assert.deepEqual(external,[]);
 }finally{if(browser)await browser.close();await h.close();}

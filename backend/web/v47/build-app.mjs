@@ -1,9 +1,11 @@
+import addV47RealRounds from './real-rounds.mjs';
 import addV47RealTeams from './real-teams.mjs';
 /* Additional v47 API/auth glue, applied only to the exact preserved prototype snapshot. */
 import {createHash} from "node:crypto";
 import {scopeV47App} from "./session-scope.mjs";
 import addLogout from "./logout.mjs";
 import addV47Activity from "./activity.mjs";
+import addV47ContestBanner from "./contest-banner.mjs";
 import addV47ContestPublish from "./contest-publish.mjs";
 import addCatalog from "./catalog.mjs";
 import addProjectWrites from "./project-writes.mjs";
@@ -121,8 +123,8 @@ export default function buildV47(source){
  for(const [start,end,code] of edits){out+=lines.slice(cursor,start).join("")+code;cursor=end;}
  const assembled=out+lines.slice(cursor).join("");
  const original=addLogout(assembled);
- const onData=addCatalog(addV47ContestPublish(addV47Activity(original)));
+ const onData=addV47ContestBanner(addCatalog(addV47ContestPublish(addV47Activity(original))));
  const projects=addProjectContent(addProfileReport(addProjectManagement(addProjectWrites(onData))));
  const events=addHostInfoDb(addHostNotices(addHostTeams(addEventAccuracy(projects))));
- return scopeV47App(patchNotificationPreferences(addV47RealTeams(addV47ResultTools(events))));
+ return scopeV47App(patchNotificationPreferences(addV47RealRounds(addV47RealTeams(addV47ResultTools(events)))));
 }

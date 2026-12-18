@@ -1,10 +1,10 @@
 const limit=1024*1024;
-const filenameFor=req=>{
+export const filenameFor=req=>{
  let name;try{name=decodeURIComponent(req.headers.get('X-Hustly-Filename')??'bai-nop.pdf');}catch{return 'bai-nop.pdf';}
  name=name.replace(/[\x00-\x1f\x7f/\\]/g,'').trim().slice(0,100).replace(/\.pdf$/i,'');
  return (name||'bai-nop')+'.pdf';
 };
-async function readPdf(req){
+export async function readPdf(req){
  const media=req.headers.get('Content-Type')?.split(';')[0].toLowerCase();
  if(media!=='application/pdf')throw [415,'Chỉ nhận tệp PDF.'];
  const declared=Number(req.headers.get('Content-Length')??0);
@@ -40,6 +40,7 @@ export async function handlePdf({db,user,now,p,verb,req,json,err}){
  }
  if(verb!=='POST')return err(405,'Phương thức không hỗ trợ.');
  if(check.account_id!==user.id)return err(403,'Chỉ đội thi được nộp bài.');
+ if(await db.prepare('SELECT 1 FROM round_workflow_competitions WHERE competition_id=?').bind(contestId).first())return err(409,'Hãy nộp PDF trong đúng vòng thi.');
  const bytes=await readPdf(req),receipt=crypto.randomUUID();
  const r=await db.prepare("UPDATE entries SET status='submitted',submission_pdf=?,submission_filename=?,submission_receipt_id=?,submitted_at=? WHERE id=? AND competition_id=? AND account_id=? AND status='advanced' AND EXISTS (SELECT 1 FROM competitions WHERE id=? AND visibility='published' AND submission_close>? AND COALESCE((SELECT r.starts_at FROM competition_rounds r JOIN competition_organizer co ON co.competition_id=r.competition_id AND co.revision>0 WHERE r.competition_id=competitions.id AND r.submission_kind='link' LIMIT 1),0)<=?)").bind(bytes,filenameFor(req),receipt,now,entryId,contestId,user.id,contestId,now,now).run();
  if(!r.meta?.changes)return err(409,'Không có quyền nộp hoặc cuộc thi chưa mở / đã qua hạn.');

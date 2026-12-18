@@ -29,13 +29,17 @@ function v47ContestPayload(value){
   if(!row.name?.trim()||!Number.isSafeInteger(starts_at)||!Number.isSafeInteger(ends_at)||ends_at<=starts_at)throw Error('Mỗi vòng thi phải có tên và thời gian hợp lệ.');
   return [{name:row.name,description:row.desc||'',starts_at,ends_at,submission_kind:'none'}];
  });
- if(!rows.length)rows.push({name:'Nộp bài',description:'',starts_at:close,ends_at:end,submission_kind:'link'});
+ const roundWorkflow=value.roundWorkflow===true;
+ if(roundWorkflow){
+  if(rows.length<2||rows.some(r=>r.starts_at<close)||rows.at(-1).ends_at!==end)throw Error('Cần từ hai vòng sau hạn đăng ký. Vòng cuối phải kết thúc cùng giờ với cuộc thi.');
+  for(const r of rows)r.submission_kind='link';
+ }else if(!rows.length)rows.push({name:'Nộp bài',description:'',starts_at:close,ends_at:end,submission_kind:'link'});
  else {
   const final=rows.at(-1);
   if(final.starts_at!==close||final.ends_at!==end)throw Error('Vòng cuối nhận bài phải bắt đầu đúng hạn đăng ký và kết thúc vào ngày kết thúc cuộc thi.');
   final.submission_kind='link';
  }
- return {title:value.title,organization:value.org,description:value.desc,location:d.createLocation||'',booklet:d.createBooklet||'',registrationOpen:start,registrationClose:close,submissionClose:end,competition_type:kind,category,organizer_type:organization,audience,teamMin:value.min,teamMax:value.max,questions:allQs.map(q=>q.text.trim()),rounds:rows,prizes:(value.prizes||[]).filter(p=>p.name?.trim()).map(p=>({title:p.name,description:p.desc||''})),contacts:(value.contacts||[]).filter(c=>c.name?.trim()).map(c=>({name:c.name,role:c.role||'',url:c.social||''}))};
+ return {title:value.title,organization:value.org,description:value.desc,location:d.createLocation||'',booklet:d.createBooklet||'',registrationOpen:start,registrationClose:close,submissionClose:end,competition_type:kind,category,organizer_type:organization,audience,teamMin:value.min,teamMax:value.max,...(roundWorkflow?{roundWorkflow:true}:{}),questions:allQs.map(q=>q.text.trim()),rounds:rows,prizes:(value.prizes||[]).filter(p=>p.name?.trim()).map(p=>({title:p.name,description:p.desc||''})),contacts:(value.contacts||[]).filter(c=>c.name?.trim()).map(c=>({name:c.name,role:c.role||'',url:c.social||''}))};
 }
 async function v47ContestPublishRequest(path,body){
  const options={credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}};

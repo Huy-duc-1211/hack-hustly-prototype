@@ -1,7 +1,7 @@
 /** Bounded same-origin project images and owner-written milestones. */
 const uuid='[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
 export const contentRoute=new RegExp('^/api/projects/('+uuid+')/(media|milestones)(?:/('+uuid+'))?$');
-const maxImage=384*1024, total=maxImage*5+32768;
+const maxImage=384*1024;
 const ownCache={'Cache-Control':'private, no-store',Vary:'Cookie'};
 const text=(v,max)=>typeof v==='string'&&v.trim().length<=max?v.trim():null;
 const ascii=(a,i,n)=>String.fromCharCode(...a.subarray(i,i+n));
@@ -36,10 +36,10 @@ async function bounded(req,limit){
  const parts=[];let len=0;for(;;){const {done,value}=await reader.read();if(done)break;len+=value.length;if(len>limit){await reader.cancel();throw [413,'Tổng dung lượng ảnh vượt giới hạn.'];}parts.push(value);}
  const data=new Uint8Array(len);let cursor=0;for(const part of parts){data.set(part,cursor);cursor+=part.length;}return data;
 }
-export async function readProjectCreate(req,readBody){
+export async function readProjectCreate(req,readBody,{galleryLimit=4}={}){
  const type=req.headers.get('Content-Type')??'';
  if(!type.toLowerCase().startsWith('multipart/form-data;'))return {payload:await readBody(req),media:[]};
- const body=await bounded(req,total);
+ const body=await bounded(req,maxImage*(1+galleryLimit)+32768);
  let form;try{form=await new Response(body,{headers:{'Content-Type':type}}).formData();}catch{throw [400,'Dữ liệu tệp đính kèm không hợp lệ.'];}
  const expected=new Set(['configuration','cover','gallery']);
  for(const key of form.keys())if(!expected.has(key))throw [422,'Trường tệp không hợp lệ.'];
@@ -48,7 +48,7 @@ export async function readProjectCreate(req,readBody){
  let payload;try{payload=JSON.parse(raw);}catch{throw [422,'Thông tin dự án không hợp lệ.'];}
  if(!payload||typeof payload!=='object'||Array.isArray(payload))throw [422,'Thông tin dự án không hợp lệ.'];
  const covers=form.getAll('cover'),gallery=form.getAll('gallery');
- if(covers.length>1||gallery.length>4)throw [422,'Chỉ nhận một ảnh bìa và tối đa bốn ảnh thư viện.'];
+ if(covers.length>1||gallery.length>galleryLimit)throw [422,galleryLimit?'Chỉ nhận một ảnh bìa và tối đa bốn ảnh thư viện.':'Chỉ nhận một ảnh bìa.'];
  const media=[];
  for(const [slot,file] of [...covers.map(x=>[0,x]),...gallery.map((x,i)=>[i+1,x])]){
   if(typeof file?.arrayBuffer!=='function'||file.size===0||file.size>maxImage)throw [413,'Mỗi ảnh tối đa 384 KB và không để trống.'];

@@ -1,3 +1,5 @@
+import {handleRoundWorkflow} from './features/round-workflow.mjs';
+import {handleCompetitionBanner} from './features/competition-banner.mjs';
 import {handleTeamInvites} from './features/team-invites.mjs';
 import {handleNotificationPreferences} from './features/notification-preferences.mjs';
 import {handleSampleBoundary} from './features/sample-boundary.mjs';
@@ -92,10 +94,14 @@ async function api(req,env,url){
  if(catalog)return catalog;
  const sample=await handleSampleBoundary({db,user,p,verb,json,err});
  if(sample)return sample;
+ const contestBanner=await handleCompetitionBanner({db,user,p,verb,err});
+ if(contestBanner)return contestBanner;
  if(p==='/api/competitions'&&verb==='GET'){
-  const rows=await db.prepare('SELECT '+record+', COALESCE((SELECT registration_opens_at FROM competition_organizer WHERE competition_id=competitions.id),0) AS registration_open, (SELECT COUNT(*) FROM entries WHERE competition_id=competitions.id) AS entry_count FROM competitions WHERE visibility=? AND v47_sample_key IS NULL ORDER BY created_at DESC LIMIT 100').bind('published').all();
+  const rows=await db.prepare('SELECT '+record+', COALESCE((SELECT registration_opens_at FROM competition_organizer WHERE competition_id=competitions.id),0) AS registration_open, (SELECT COUNT(*) FROM entries WHERE competition_id=competitions.id) AS entry_count, EXISTS(SELECT 1 FROM competition_banners b WHERE b.competition_id=competitions.id) AS has_banner FROM competitions WHERE visibility=? AND v47_sample_key IS NULL ORDER BY created_at DESC LIMIT 100').bind('published').all();
   return json({competitions:rows.results});
  }
+ const roundFlow=await handleRoundWorkflow({db,user,p,verb,req,now,json,err,readBody});
+ if(roundFlow)return roundFlow;
  const pdf=await handlePdf({db,user,now,p,verb,req,json,err});
  if(pdf)return pdf;
  const organizer=await handleOrganizer({db,user,now,p,verb,req,json,err,readBody,cap});
@@ -118,7 +124,7 @@ async function api(req,env,url){
   const id=publicDetail[1];
   const contest=await db.prepare(`SELECT owner_id,${record},
  COALESCE((SELECT registration_opens_at FROM competition_organizer WHERE competition_id=competitions.id),0) AS registration_open,
- COALESCE((SELECT r.starts_at FROM competition_rounds r JOIN competition_organizer o ON o.competition_id=r.competition_id AND o.revision>0 WHERE r.competition_id=competitions.id AND r.submission_kind='link' LIMIT 1),0) AS submission_open FROM competitions WHERE id=?`).bind(id).first();
+ COALESCE((SELECT r.starts_at FROM competition_rounds r JOIN competition_organizer o ON o.competition_id=r.competition_id AND o.revision>0 WHERE r.competition_id=competitions.id AND r.submission_kind='link' LIMIT 1),0) AS submission_open, EXISTS(SELECT 1 FROM competition_banners b WHERE b.competition_id=competitions.id) AS has_banner FROM competitions WHERE id=?`).bind(id).first();
   if(!contest)return err(404,'Không tìm thấy cuộc thi.');
   const owner=!!user&&contest.owner_id===user.id;
   const entry=user?await db.prepare('SELECT '+entryRecord+' FROM entries WHERE competition_id=? AND account_id=?').bind(id,user.id).first():null;
@@ -151,7 +157,7 @@ async function api(req,env,url){
  if(p==='/api/mine'&&verb==='GET'){
   // These are the signed-in account's contest summaries. Entry status and
   // contest timeline are distinct, so archived activities can still be shown.
-  const fields='c.id,c.title,c.organization,c.registration_close,c.submission_close,c.visibility,c.created_at,c.competition_type,c.category,c.organizer_type,c.audience,COALESCE(o.registration_opens_at,0) AS registration_open';
+  const fields='c.id,c.title,c.organization,c.registration_close,c.submission_close,c.visibility,c.created_at,c.competition_type,c.category,c.organizer_type,c.audience,COALESCE(o.registration_opens_at,0) AS registration_open,EXISTS(SELECT 1 FROM competition_banners b WHERE b.competition_id=c.id) AS has_banner';
   const config='LEFT JOIN competition_organizer o ON o.competition_id=c.id';
   const own=await db.prepare(`SELECT ${fields},c.description,c.v47_sample_key FROM competitions c ${config} WHERE c.owner_id=? ORDER BY c.created_at DESC,c.id DESC LIMIT 100`).bind(user.id).all();
   const enrolled=await db.prepare(`SELECT ${fields},e.id AS entry_id,e.status FROM entries e JOIN competitions c ON c.id=e.competition_id ${config} WHERE (e.account_id=? OR EXISTS(SELECT 1 FROM competition_team_invites ti WHERE ti.competition_id=e.competition_id AND ti.entry_id=e.id AND ti.invitee_id=?)) AND c.v47_sample_key IS NULL ORDER BY e.created_at DESC,e.id DESC LIMIT 100`).bind(user.id,user.id).all();
@@ -182,6 +188,7 @@ async function api(req,env,url){
   return json(data,status);
  }
  if(!entryId||verb!=='POST')return err(404,'Không tìm thấy.');
+ if(await db.prepare('SELECT 1 FROM round_workflow_competitions WHERE competition_id=?').bind(id).first())return err(409,'Hãy thực hiện trong đúng vòng thi.');
  if(action==='advance'){
   if(!owner)return err(403,'Chỉ ban tổ chức được duyệt qua vòng.');
   const r=await db.prepare("UPDATE entries SET status='advanced' WHERE id=? AND competition_id=? AND status='registered' AND EXISTS (SELECT 1 FROM competitions WHERE id=? AND visibility='published')").bind(entryId,id,id).run();

@@ -2,6 +2,9 @@
 
 Bản nền tương tác phục vụ bài thi HACK@HUSTLY 2026. Đây là prototype độc lập, không phải trang chính thức hoặc mã nguồn của Hustlyspace. Bản hiện tại mô phỏng các luồng cuộc thi của thí sinh và ban tổ chức; chưa phải bản Enhance hoàn chỉnh.
 
+- **[Mở bản chạy thử](https://tro-ly-cuoc-thi-hustly.phamhuyduc121106.chatgpt.site)** · không cần đăng nhập.
+- **[Bản lưu mã nguồn ngày 18/12/2026](https://github.com/Huy-duc-1211/hack-hustly-prototype/tree/b1ebad3435018ba1941c8e0f645ada36dd3fb79c)** · link cố định, không thay đổi khi nhánh `main` có bản cập nhật.
+
 ## Chạy trên máy
 
 Không cần cài thư viện, thiết lập cơ sở dữ liệu hoặc khai báo khóa API. Cần Python 3 và trình duyệt.
@@ -33,3 +36,7 @@ Dữ liệu demo lưu cục bộ theo trình duyệt. Không dùng hồ sơ th�
 - `prototype/event-page-draft/index.html`: trang xem trước và chỉnh trang cuộc thi.
 - `prototype/prototype-cover.svg`: ảnh bìa mẫu.
 - `prototype/fonts/`: phông Inter và tệp giấy phép `OFL.txt`.
+
+## Cập nhật tiếp
+
+Giữ `main` là nhánh tích hợp. Khi làm tính năng, tạo nhánh `feature/<ten-tinh-nang>` từ `main`, sửa trong `prototype/` rồi mở pull request về `main`. Trước khi gộp, chạy theo hướng dẫn trên và thử lại màn bị ảnh hưởng ở cả hai vai nếu có liên quan. Repo lưu mã nguồn; việc cập nhật website công khai là một bước riêng.

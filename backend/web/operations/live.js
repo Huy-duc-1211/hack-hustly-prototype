@@ -43,8 +43,10 @@ function home(){
 }
 const forms={
   auth:(signup)=>{
-   const mode=signup?'signup':'login', heading=signup?'Tạo tài khoản':'Đăng nhập';
-   return '<div class="live-auth-layout"><section class="live-auth-side"><a class="live-auth-back" href="/">← Về trang chủ</a><div><span class="live-auth-eyebrow">hackHustly</span><h1>Cuộc thi của bạn,<br>chung một nơi.</h1><p>Tổ chức, tham gia và theo dõi bài nộp với một tài khoản hackHustly.</p></div></section><section class="live-auth-card" aria-labelledby="auth-title"><h2 id="auth-title">'+heading+'</h2><p class="muted">Đây là tài khoản riêng của hackHustly. Không dùng mật khẩu Hustlyspace hoặc mật khẩu bạn đã dùng ở nơi khác.</p><form class="stack" data-form="'+mode+'">'+field('handle','Tên đăng nhập','required pattern="[a-zA-Z0-9](?:[a-zA-Z0-9_]|-){2,31}" maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false"')+'<label>Mật khẩu<input id="live-password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="'+(signup?'new-password':'current-password')+'"></label><button type="button" class="live-auth-switch" data-action="reveal-password" aria-controls="live-password">Hiện mật khẩu</button>'+(signup?'<p class="muted small">Mật khẩu tối thiểu 12 ký tự.</p>':'')+btn(heading)+'</form><p class="live-auth-bottom">'+(signup?'Đã có tài khoản?':'Chưa có tài khoản?')+' <button class="live-auth-switch" data-view="'+(signup?'login':'signup')+'">'+(signup?'Đăng nhập':'Tạo tài khoản')+'</button></p></section></div>';
+   const mode=signup?'signup':'login', action=signup?'Tạo tài khoản':'Đăng nhập';
+   const label=signup?'Tạo tài khoản':'Đăng nhập tài khoản';
+   const eye='<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>';
+   return '<section class="live-auth-page" aria-labelledby="auth-title"><h1 id="auth-title">'+label+'</h1><p class="live-auth-intro">Chào mừng bạn đến với hackHustly.</p><form class="live-auth-form" data-form="'+mode+'" aria-describedby="auth-note">'+field('handle','Tên đăng nhập','required pattern="[a-zA-Z0-9](?:[a-zA-Z0-9_]|-){2,31}" maxlength="32" placeholder="Nhập tên đăng nhập…" autocomplete="username" autocapitalize="none" spellcheck="false"')+'<label for="live-password">Mật khẩu</label><div class="live-password-field"><input id="live-password" name="password" type="password" required minlength="12" maxlength="128" placeholder="Nhập mật khẩu…" autocomplete="'+(signup?'new-password':'current-password')+'"><button type="button" class="live-eye" data-action="reveal-password" aria-controls="live-password" aria-label="Hiện mật khẩu" aria-pressed="false">'+eye+'</button></div>'+(signup?'<p class="live-auth-hint">Mật khẩu tối thiểu 12 ký tự.</p>':'')+btn(action)+'</form><p class="live-auth-bottom">'+(signup?'Đã có tài khoản?':'Chưa có tài khoản?')+' <a class="live-auth-switch" href="'+paths[signup?'login':'signup']+'" data-view="'+(signup?'login':'signup')+'">'+(signup?'Đăng nhập':'Tạo tài khoản của tôi')+'</a></p><p class="live-auth-hint" id="auth-note">Tài khoản riêng của hackHustly. Không dùng mật khẩu Hustlyspace.</p></section>';
   },
   create:()=>title('Đăng cuộc thi','Giờ hiển thị theo Việt Nam (UTC+7).')+'<form class="card stack" data-form="create">'+field('title','Tên cuộc thi','required maxlength="160"')+field('organization','Ban tổ chức','required maxlength="160"')+'<label>Mô tả<textarea name="description" required maxlength="4000"></textarea></label>'+field('registrationClose','Hạn đăng ký','required type="datetime-local"')+field('submissionClose','Hạn nộp bài','required type="datetime-local"')+btn('Đăng cuộc thi')+'</form>',
   register:()=>'<form class="card stack" data-form="register"><h2>Đăng ký</h2>'+field('team','Tên đội','required maxlength="120"')+'<label>Ghi chú<textarea name="note" maxlength="1000"></textarea></label>'+btn('Gửi đăng ký')+'</form>',
@@ -64,6 +66,7 @@ function entryCard(e,owner){
 async function screen(screenName,id,{replace=false}={}){
  const mine=++pending;current=screenName;eventId=id??null;msg.textContent='';
  const isAuth=screenName==='login'||screenName==='signup';
+ document.body.classList.toggle('live-auth-mode',isAuth);
  const next=isAuth&&authReturn?new URLSearchParams({next:route(authReturn.name,authReturn.id)}).toString():'';
  const path=route(screenName,id)+(next?'?'+next:'');
  if(replace)history.replaceState(null,'',path);else if(path!==location.pathname+location.search)history.pushState(null,'',path);
@@ -103,7 +106,7 @@ function initial(){
 }
 document.addEventListener('click',async e=>{
  const reveal=e.target.closest('button[data-action=reveal-password]');
- if(reveal){const input=document.getElementById('live-password');if(input){const show=input.type==='password';input.type=show?'text':'password';reveal.textContent=show?'Ẩn mật khẩu':'Hiện mật khẩu';}return;}
+ if(reveal){const input=document.getElementById('live-password');if(input){const show=input.type==='password';input.type=show?'text':'password';reveal.setAttribute('aria-label',show?'Ẩn mật khẩu':'Hiện mật khẩu');reveal.setAttribute('aria-pressed',String(show));}return;}
  const b=e.target.closest('[data-view]');if(!b||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
  e.preventDefault();
  if(b.dataset.view==='logout'){try{await post('/api/logout');await screen('home');}catch(e){msg.textContent=e.message;}return;}

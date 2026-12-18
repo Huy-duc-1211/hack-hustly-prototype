@@ -11,7 +11,7 @@ writeFileSync(html,raw.replace('</head>','<script defer src="/open-operations.js
 const database_id=process.env.HUSTLY_D1_DATABASE_ID;
 if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(database_id??''))throw new Error('Set HUSTLY_D1_DATABASE_ID in the Cloudflare build environment.');
 writeFileSync(new URL('wrangler.generated.json',here),JSON.stringify({
- name:'hackhustly',
+ name:'hack-hustly-web', workers_dev:true,
  main:'worker.mjs',
  compatibility_date:'2026-12-01',
  assets:{directory:'.build',binding:'ASSETS',run_worker_first:['/api/*']},

@@ -60,7 +60,12 @@ export async function startHarness(input) {
   }
   return new Response(req.method==='HEAD'?null:bytes,{headers:{'content-type':types[extname(filename)]??'application/octet-stream'}});
  }
- const ASSETS={fetch:req=>staticFile(req,assetDir)};
+ const ASSETS={fetch:req=>{
+  const url=new URL(req.url);
+  if(/^\/(?:login|signup)-v47\.html$/.test(url.pathname))return new Response(null,{status:307,headers:{Location:url.pathname.slice(0,-5)}});
+  if(/^\/(?:login|signup)-v47$/.test(url.pathname))return staticFile(new Request(url.origin+url.pathname+'.html',req),assetDir);
+  return staticFile(req,assetDir);
+ }};
  async function run(request,response){
   try{
    const url='http://'+request.headers.host+request.url;

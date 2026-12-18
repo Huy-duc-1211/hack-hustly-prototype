@@ -200,6 +200,20 @@ const exactEvent=new RegExp('^/competitions/('+exactUuid+')(/?)$');
 const legacyEvent=new RegExp('^/live/competitions/'+exactUuid+'/?$');
 const v47Assets=/^(?:app\.js|style\.css|language\.js|hack-hustly-cover\.png|fonts\/(?:Manrope\.ttf|OFL-Manrope\.txt|OFL\.txt|inter-bold\.woff|inter-regular\.woff))$/;
 const asset=(env,req,origin,path)=>env.ASSETS.fetch(new Request(new URL(path,origin),req));
+// Assets canonicalize /login-v47.html to /login-v47 on Cloudflare. Keep the
+// public browser URL on /login (and its original return query).
+async function v47AuthDocument(req,env,url,path){
+ let res=await asset(env,req,url.origin,path+'.html');
+ if([301,302,307,308].includes(res.status)){
+  const location=res.headers.get('Location');
+  if(!location||new URL(location,url.origin).href!==new URL(path,url.origin).href) return new Response(null,{status:502});
+  res=await asset(env,req,url.origin,path);
+ }
+ if(res.status!==200)return new Response('Không tải được trang đăng nhập.',{status:503,headers:{'Cache-Control':'no-store','Content-Type':'text/plain;charset=UTF-8'}});
+ const headers=new Headers(res.headers);headers.set('Cache-Control','no-store');
+ return new Response(res.body,{status:200,headers});
+}
+
 async function v47Document(req,env,url,path){
  const next=url.pathname;
  const token=cookie(req);
@@ -248,7 +262,7 @@ export default {async fetch(req,env){
  if(!url.pathname.startsWith('/api/')){
   if(req.method==='GET'||req.method==='HEAD'){
    if((env.HUSTLY_V47_UI==='root'||env.HUSTLY_V47_UI==='stage')&&/^\/(login|signup)\/?$/.test(url.pathname)){
-    return asset(env,req,url.origin,url.pathname.replace(/\/$/,'')+'-v47.html');
+    return v47AuthDocument(req,env,url,url.pathname.replace(/\/$/,'')+'-v47');
    }
    const optionalV47=v47Route(req,env,url);
    if(optionalV47)return optionalV47;

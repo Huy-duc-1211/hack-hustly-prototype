@@ -1,0 +1,27 @@
+# Web cuộc thi: API và dữ liệu dùng chung
+
+Bản này dùng giao diện prototype v47 trong `prototype/` và thêm mục **Cuộc thi dùng chung** trên cùng website. Dữ liệu ở mục này nằm trong D1, không cần dùng cùng trình duyệt. Sự kiện mẫu trong prototype vẫn là mô phỏng, không liên thông tới Hustlyspace.
+
+Luồng hiện có: tạo tài khoản; đăng cuộc thi; đăng ký theo đội; BTC duyệt qua vòng; đội nộp link HTTPS; BTC nhận xét; đội xem kết quả và nhận xét. Phân quyền và deadline được kiểm tra phía API. Chưa có upload file, phân quyền giám khảo riêng, email/chứng nhận, hay AI thật. Không nhập hồ sơ hoặc tài liệu nhạy cảm khi triển khai thử.
+
+## Kiểm tra trước khi deploy
+
+Dùng Node.js 24 trở lên:
+
+```sh
+cd backend
+node scripts/test-api.mjs
+```
+
+Bài test mở lại cùng một cơ sở dữ liệu, dùng ba tài khoản độc lập và kiểm tra trường hợp không có quyền. Đây là SQLite local, không phải kiểm thử dịch vụ D1 đã triển khai.
+
+## Deploy tự động từ GitHub bằng Cloudflare Workers Builds
+
+1. Tạo một database D1 mới tên `hack-hustly-db`; không dùng lại database của phòng TEST. Ghi lại UUID.
+2. Tạo Worker tên `hack-hustly-web` và kết nối đúng repo `Huy-duc-1211/hack-hustly-prototype`. Repo root: `backend`; nhánh production: `main`. Nếu build thử trước khi phát hành, chọn nhánh `feature/shared-web` và chưa thay đổi nhánh production.
+3. Trong build variables, đặt `HUSTLY_D1_DATABASE_ID` bằng UUID vừa tạo. Trong runtime secrets, đặt `AUTH_PEPPER` là chuỗi ngẫu nhiên tối thiểu 32 ký tự. Không commit giá trị secret. Phải giữ secret ổn định trên các lần deploy.
+4. Build command: `node scripts/test-api.mjs && node scripts/build.mjs`
+5. Deploy command: `npx --yes wrangler@4 d1 migrations apply DB --remote --config wrangler.generated.json && npx --yes wrangler@4 deploy --config wrangler.generated.json`
+6. Kiểm tra URL Worker: `/api/health` trả `{"ok":true}`; mở `/operations/` và kiểm tra tạo một cuộc thi thử, tiến hành luồng bằng hai tài khoản khác nhau. Không quảng bá URL trước khi kiểm tra xong.
+
+Hướng dẫn [kết nối GitHub trong Cloudflare Workers](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/) và [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/).

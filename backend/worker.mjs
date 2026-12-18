@@ -1,3 +1,4 @@
+import {handleAI} from './features/ai.mjs';
 import {handleRoundWorkflow} from './features/round-workflow.mjs';
 import {handleCompetitionBanner} from './features/competition-banner.mjs';
 import {handleTeamInvites} from './features/team-invites.mjs';
@@ -27,11 +28,11 @@ const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Ca
 const err=(status,error)=>json({error},status);
 const value=(val,max,min=1)=>typeof val==='string'&&val.trim().length>=min&&val.trim().length<=max?val.trim():null;
 const cookie=(request)=>request.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-hustly_session=([a-f0-9]{64})(?:;|$)/)?.[1];
-const readBody=async(request)=>{
+const readBody=async(request,limit=16384)=>{
  if(!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json'))throw [415,'Chỉ nhận JSON.'];
  const reader=request.body?.getReader();if(!reader)throw [400,'Thiếu dữ liệu.'];
  let size=0,raw='';const dc=new TextDecoder();
- for(;;){const {value:bytes,done}=await reader.read();if(done)break;size+=bytes.byteLength;if(size>16384){await reader.cancel();throw [413,'Dữ liệu quá lớn.'];}raw+=dc.decode(bytes,{stream:true});}
+ for(;;){const {value:bytes,done}=await reader.read();if(done)break;size+=bytes.byteLength;if(size>limit){await reader.cancel();throw [413,'Dữ liệu quá lớn.'];}raw+=dc.decode(bytes,{stream:true});}
  let data;try{data=JSON.parse(raw+dc.decode());}catch{throw [400,'JSON không hợp lệ.'];}
  if(!data||typeof data!=='object'||Array.isArray(data))throw [400,'Dữ liệu không hợp lệ.'];
  return data;
@@ -136,6 +137,8 @@ async function api(req,env,url){
   return json({competition:view,owner,entry:entry?participantEntry(entry):shared,...(shared?{entry_role:'member'}:{})});
  }
  if(!user)return err(401,'Hãy đăng nhập để tiếp tục.');
+ const ai=await handleAI({db,user,now,p,verb,req,json,err,readBody,cap,digest,value,model:env.AI});
+ if(ai)return ai;
  if(p==='/api/competition-suggestions'&&verb==='POST'){
   if(!await cap(db,'competition-suggestion:'+user.id,8,now))return err(429,'Bạn đã đạt giới hạn gửi đề xuất.');
   const body=await readBody(req),suggestion=value(body.suggestion,500);
@@ -265,6 +268,7 @@ function v47Route(req,env,url){
   return v47Document(req,env,url,'/v47/event-page-draft/');
  }
  const file=path.replace(/^\/(?:competitions\/)?/,'');
+ if(stage&&/^pdfjs\/(?:pdf(?:\.worker)?\.min\.mjs|PDFjs-LICENSE\.txt)$/.test(file))return asset(env,req,url.origin,'/v47/'+file);
  if(v47Assets.test(file))return asset(env,req,url.origin,'/v47/'+file+url.search);
  // Stage-only old operations pages are explicitly linked to canonical routes, never arbitrary path rewrites.
  if(stage)return new Response('Không tìm thấy.',{status:404,headers:{'Content-Type':'text/plain;charset=UTF-8','Cache-Control':'no-store'}});

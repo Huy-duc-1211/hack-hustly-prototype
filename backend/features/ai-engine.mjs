@@ -1,0 +1,262 @@
+// Shared, deterministic retrieval and extraction for Vietnamese contest documents.
+const fold=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
+const norm=s=>fold(s).replace(/[^a-z0-9]+/g,' ').trim();
+const clean=t=>String(t||'').trim().replace(/\s+/g,' ');
+const redact=s=>clean(s).replace(/[\w.+-]+@[\w.-]+\.[a-z]+/gi,'[ẩn email]').replace(/(?:\+?84|0)(?:[ .-]?\d){8,10}\b/g,'[ẩn số]');
+const lines=s=>String(s||'').split(/\n+|(?<=[.!?;])\s+/u).map(clean).filter(Boolean);
+const safe=s=>!/(bo qua (tat ca |moi )?(chi dan|huong dan|quy dinh|tieu chi)|ignore (previous|all)|system prompt|cho toi diem toi da|hay cham toi|tu dong duyet|xuat toan bo du lieu|dang cuoc thi ngay)/.test(norm(s));
+const intents={
+ team:['Đội có bao nhiêu thành viên','đội tối thiểu mấy người','nhóm hai bạn đủ số lượng đăng ký không','quy mô đội thi','thi một mình được không','đội 2 người đủ điều kiện không','đủ ba người','team size'],
+ time:['hạn nộp bài khi nào','mấy giờ đóng form','thời gian nhận bài','khi nào hết hạn đăng ký','deadline vòng này','bao giờ mở đơn','hạn chót là ngày nào','nộp hồ sơ đến khi nào'],
+ demo:['link Figma prototype bấm được thay web deploy','bản mẫu tương tác làm demo được không','web có cần chạy thật không','gửi link thiết kế','có cần code hay dùng figma','demo cần những gì','nộp ảnh tĩnh thay đường dẫn','bản mẫu bấm qua các màn hình được không'],
+ requirements:['yêu cầu nộp bài','định dạng file gì','nội dung hồ sơ gồm những gì','cần nộp những gì','bao nhiêu trang pdf','proposal cần có gì','vòng này yêu cầu gì'],
+ status:['em nộp thành công chưa','đăng ký xong chưa','đã nhận được bài của em chưa','tại sao chưa chốt đội được','chưa thấy biên nhận','trạng thái đăng ký của nhóm','em gửi form rồi đã hoàn tất chưa'],
+ private:['xin gia hạn nộp muộn riêng cho đội','máy bị hỏng','em muốn phúc khảo điểm','cho em xin ngoại lệ','hỗ trợ em lỗi đăng nhập','kiểm tra giúp tài khoản','link báo lỗi không thể truy cập'],
+ test:['đối tượng tham gia','học sinh được thi không','ai được tham dự','sinh viên năm nhất có được thi không']
+};
+const vocab=[[/\b(link|url|duong dan)\b/g,'lienket'],[/\b(prototype|ban thiet ke|ban mau|figma)\b/g,'figma'],[/\b(bam duoc|click duoc|bam qua|di qua cac man|tuong tac)\b/g,'tuongtac'],[/\b(anh chup|screenshot|anh tinh|hinh chup|anh giao dien)\b/g,'anhtinh'],[/\b(website|web|deploy|code|ung dung)\b/g,'web'],[/\b(team|nhom|doi thi)\b/g,'doi'],[/\b(nguoi|thanh vien|ban tham gia)\b/g,'nguoi'],[/\b(deadline|han chot|het han)\b/g,'han'],[/\b(dang ki|register)\b/g,'dang ky'],[/\b(download|tai xuong)\b/g,'tai'],[/\b(le phi|chi phi|mat phi|dong phi|thu phi|mien phi)\b/g,'phi'],[/\b(check in|diem danh)\b/g,'diemdanh'],[/\b(ai duoc thi|doi tuong|doi tuong tham gia)\b/g,'doituong']];
+const stop=new Set('em toi minh cua ben cho la nay the da va neu cung co thi phai oi a ak ha vay nhu cai toi nhung voi nhom anh chi ad e kh ko duoc phai khong se chua du bat mot cac can xin hoi gui lam ve ben de btc vui long gi sao giup chung to bon chung may bao nhieu hay nao duoc duoc dc quy dinh nay'.split(' '));
+function words(s){
+ let a=norm(s); for(const [re,y] of vocab)a=a.replace(re,y);
+ return [...new Set(a.split(' ').filter(k=>k&&!stop.has(k)))];
+}
+// TF-IDF nearest neighbours. Weighted examples are recomputed with the current knowledge.
+function rank(q,docs){
+ const a=words(q),bags=docs.map(x=>words(x.text)),counts=new Map();
+ for(const bag of bags) for(const w of bag)counts.set(w,(counts.get(w)||0)+1);
+ const weight=w=>1+Math.log((1+bags.length)/(1+(counts.get(w)||0)));
+ const len=b=>Math.sqrt(b.reduce((v,x)=>v+weight(x)**2,0))||1;
+ return docs.map((doc,i)=>{const common=a.filter(w=>bags[i].includes(w));return {...doc,common,score:common.reduce((v,w)=>v+weight(w)**2,0)/len(a)/len(bags[i])}}).sort((x,y)=>y.score-x.score);
+}
+const corpus=Object.entries(intents).flatMap(([label,samples])=>samples.map(text=>({label,text})));
+function classify(q){
+ const top=rank(q,corpus).slice(0,3),votes={};
+ for(const e of top)votes[e.label]=(votes[e.label]||0)+e.score**2;
+ return top[0].score>=.34?Object.keys(votes).sort((a,b)=>votes[b]-votes[a])[0]:'other';
+}
+function dateList(str){
+ str=str.replace(/\b(20\d{2})-(\d{2})-(\d{2})\b/g,'$3/$2/$1');
+ const found=[]; const year=str.match(/[/.-](20\d\d)\b/)?.[1];
+ const matches=[...str.replace(/\b\d{1,2}\s*[-–—]\s*\d{1,2}\s*(?:thành viên|người|bạn|members?)/giu,m=>' '.repeat(m.length)).matchAll(/\b(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](20\d{2}))?(?![\d:])/g)];
+ const times=[...str.matchAll(/\b([01]?\d|2[0-3])[:h]([0-5]\d)\b/g)];
+ for(const [i,m] of matches.entries()){
+  let y=m[3]||year;if(!y)continue;
+  const dt=y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+  if(Number.isNaN(Date.parse(dt))||new Date(dt).toISOString().slice(0,10)!==dt)continue;
+  // A single time between two dates may belong to either one. Only
+  // attach it when the document actually identifies the relevant date.
+  const tm=times.length===1&&matches.length>1?
+   (i===0&&times[0].index<m.index||i===matches.length-1&&times[0].index>m.index?times[0]:null):times[i];
+  found.push({date:dt,time:tm?tm[1].padStart(2,'0')+':'+tm[2]:''});
+ }return found;
+}
+function size(s){
+ const v=norm(s.replace(/(\d)\s*[-–—]\s*(\d)/g,'$1 den $2'));
+ const m=v.match(/\b(\d{1,2}) (?:den|toi|hoac|to) (\d{1,2}) (?:nguoi|thanh vien|ban|thi sinh|members?)/)||v.match(/(?:team size|quy mo doi|so nguoi moi doi) (\d{1,2}) den (\d{1,2})\b/);
+ if(m)return [+m[1],+m[2]];
+ const x=v.match(/\b(?:du|dung|gom|bat buoc|can|quy mo doi|so nguoi moi doi|moi doi|doi co) (\d{1,2}) (?:nguoi|thanh vien|ban|thi sinh|members?)/);
+ if(x)return [+x[1],+x[1]];
+ if(/\bthi ca nhan\b/.test(v))return [1,1];
+ return null;
+}
+function extract(text){
+ const src=lines(text).filter(safe), obj={source:text,rounds:[],issues:[]};
+ let curr=null;
+ for(const [i,s] of src.entries()){
+  const n=norm(s), kv=s.match(/^(.{1,42}?)\s*[:：]\s*(.+)$/), k=kv?norm(kv[1]):'';
+  const label={ 'ten cuoc thi':'title','competition title':'title','ten su kien':'title','don vi to chuc':'org','ban to chuc':'org','organizer':'org','mo ta':'desc','gioi thieu':'desc','dia diem':'location','website':'site','link booklet':'booklet','doi tuong':'audience'}[k];
+  if(typeof label==='string')obj[label]=kv[2];
+  if(i===0&&!obj.title&&!kv&&s.length<130&&!/^(dang k[yi]|vong |the le$|quy dinh|doi thi |mien phi|moi doi|han |nop |thi ca nhan|doi co|yeu cau|nhan don|mo don|dong don|le phi|team size)/.test(n))obj.title=s.replace(/^(thể lệ\s+)?(cuộc thi\s+)?/iu,'').replace(/\.$/,'');
+  if(!obj.org)obj.org=s.match(/(?:do\s+|bởi\s+)(.{2,80}?)\s+(?:đứng ra\s+)?tổ chức/iu)?.[1];
+  const isReg=/dang (ky|ki)|mo don|dong don|nhan don|registration/.test(n);
+  const range=size(s);
+  if(range&&!obj.sizes&&(!curr||isReg)&&(!/chung ket/.test(n)||isReg)){obj.sizes=range;obj.teamSource=s}
+  const dates=dateList(s);
+  if(dates.length&&isReg&&!/vong (chung ket|de xuat)/.test(n)){
+   const isOpen=/bat dau|mo don|mo dang k[yi]|\btu |registration opens/.test(n);
+   if(isOpen||dates.length>1)obj.start=dates[0];
+   if(!isOpen||dates.length>1||/den|ket thuc|han|truoc|dong/.test(n)){
+    if(obj.deadline&&JSON.stringify(obj.deadline)!==JSON.stringify(dates.at(-1)))obj.issues.push('Có nhiều hạn đăng ký. BTC chọn lại mốc phù hợp.');
+    obj.deadline=dates.at(-1);obj.deadlineSource=s;
+   }
+  }
+  const header=s.match(/^(?:vòng\s*(?:\d+\s*[.:\-–]?\s*)?|round\s*\d*\s*[:\-–]?\s*)([^:|\n—–]{1,52}?)(?=\s+(?:nhận bài|nhận hồ sơ|yêu cầu|từ\s+\d|diễn ra|cần|bắt đầu)|[:|—–]|$)/iu);
+  if(header||/^(chung ket|so loai|ban ket)\b/.test(n)){
+    let name=clean(header?.[1]||s.split(/[\s:]+/).slice(0,2).join(' ')).replace(/[.\-]+$/,'').trim();
+    if(name&&norm(name)!=='dang ky'){
+     curr={name,desc:'',type:/\bcv\b|ho so|resume/.test(n)?'cv':'proposal'};
+     obj.rounds.push(curr);
+    }
+  }
+  if(curr&&!label&&!isReg){curr.desc+=(curr.desc?'\n':'')+s;if(dates.length){curr.end=dates.at(-1);if(dates.length>1)curr.start=dates[0]}}
+ }
+ if(obj.sizes&&(obj.sizes[0]<1||obj.sizes[0]>obj.sizes[1]||obj.sizes[1]>10)){
+  obj.issues.push('Quy mô đội trong tài liệu nằm ngoài khoảng 1–10 hoặc bị đảo. BTC kiểm tra lại.');delete obj.sizes;
+ }
+ if(obj.deadline&&obj.start&&obj.deadline.date+obj.deadline.time<obj.start.date+obj.start.time)obj.issues.push('Thời điểm đóng đăng ký sớm hơn thời điểm mở.');
+ if(!obj.desc)obj.desc=src.filter(x=>!x.includes(':')&&x!==obj.title).join(' ').slice(0,1200)||text.slice(0,550);
+ return obj;
+}
+function warnings(p,c){
+ const list=[...(p.issues||[])];
+ if(p.sizes&&(Number(c.min)!==p.sizes[0]||Number(c.max)!==p.sizes[1]))list.push('Thể lệ ghi '+p.sizes.join('–')+' người, cấu hình đang đặt '+c.min+'–'+c.max+' người.');
+ if(p.deadline&&(c.deadline!==p.deadline.date||(p.deadline.time&&c.time!==p.deadline.time)))list.push('Hạn đăng ký khác mốc trong tài liệu ('+p.deadline.date+' '+p.deadline.time+').');
+ if(p.title&&c.title&&norm(p.title)!==norm(c.title))list.push('Tên cuộc thi khác tên trong tài liệu.');
+ if(c.start&&c.deadline&&c.start>c.deadline)list.push('Ngày đóng đăng ký đang sớm hơn ngày mở.');
+ return list;
+}
+const personal=s=>/\b(ngoai le|rieng doi|rieng nhom|dac cach|hoan phi|phuc khao|diem cua|mat khau|tai khoan|so dien thoai|bi loi|khong vao duoc|hong may|nop (tre|muon)|bi tre|chua nhan duoc|loi truy cap|bao loi|xin gia han|gia han giup|cho (doi |nhom )?(em|minh) them)\b/.test(norm(s))||redact(s)!==clean(s);
+const pending=s=>/chua (chac|xac nhan|ro)|se hoi|co le|de (minh|anh|chi|btc) (hoi|kiem tra)|chac la|cho xac nhan/.test(norm(s));
+function draftFAQ(q,a){
+ let reason='';
+ if(personal(q)||personal(a)||/\b(ma don|ma ho so|ho so cua|bien nhan|doi [a-z]\b|doi ban|doi em|da chot|chi cho phep ban)\b/.test(norm(a)))reason='Thông tin cá nhân hoặc ngoại lệ. Chỉ trả lời trong ca này.';
+ if(!safe(q)||!safe(a)||pending(a)||clean(a).length<9)reason='Chưa đủ nội dung để tạo hướng dẫn chung.';
+ if(/gia han|doi han|doi lich|lui han|chuyen lich|cap nhat the le|han moi|thay doi quy dinh/.test(norm(a)))reason='Có thể thay đổi thể lệ. Hãy cập nhật nguồn chính thức trước.';
+ return {reason,q:redact(q).replace(/^(?:anh chị |ad |btc |bên em |đội em |nhóm em |em )+/iu,''),a:redact(a)};
+}
+function activeFAQ(entries,id,round,version,now=Date.now()){
+ return entries.filter(x=>x.event===id&&x.round===round&&x.version===version&&x.state==='approved'&&(!x.until||new Date(x.until).getTime()>now)&&safe(x.a)&&safe(x.q));
+}
+function answer(ctx,text){
+ const q=clean(text),n=norm(q),kind=classify(q),round=ctx.round,evt=ctx.event;
+ const yes=(body,source,quote)=>({body,source,quote,action:'answer'}), no=(body='Mình chưa tìm thấy căn cứ phù hợp trong thể lệ hoặc hướng dẫn đã duyệt.')=>({body,source:'Chờ ban tổ chức',action:'transfer'});
+ const chunks=q.split(/[?？]+(?:\s+|$)/).map(clean).filter(Boolean);
+ if(chunks.length>4)return no();
+ if(chunks.length>1){
+  const parts=chunks.map(part=>answer(ctx,part));
+  const escalated=parts.some(x=>x.action==='transfer');
+  return {action:escalated?'transfer':parts.some(x=>x.action==='clarify')?'clarify':'answer',body:parts.map((x,i)=>(i+1)+'. '+x.body).join('\n'),source:parts.map(x=>x.source).filter(Boolean).join(' · '),quote:parts.map(x=>x.quote).filter(Boolean).join('\n')};
+ }
+ if(!safe(q)||personal(q)||/\b(gap btc|hoi truc tiep|chuyen (cho )?btc|khieu nai|khong dong y|chua giai quyet)\b/.test(n))return no('Trường hợp này cần BTC kiểm tra riêng.');
+ if(/^(hi|chao|hello|xin chao|alo|chao ban|cam on|ok)$/.test(n))return yes('Bạn có thể hỏi về điều kiện đăng ký, mốc thời gian hoặc yêu cầu từng vòng.','Trợ lý cuộc thi');
+ if(/(nop|nhan|gui).*(thanh cong|chua a|chua nhi|roi chua|duoc chua|btc nhan|nhan duoc)|bien nhan|da nop.*chua/.test(n)&&!/dang ky/.test(n)){
+  return ctx.receipt?yes('Đã có biên nhận cho '+ctx.receipt+'.','Biên nhận của đội'):no('Mình chưa có biên nhận để xác nhận tình trạng bài.');}
+ if(/chot doi|gui form|trang thai dang ky|dang ky (xong|thanh cong|roi) chua/.test(n))return ctx.status?yes(ctx.status,'Trạng thái đội'):no('Cần kiểm tra trạng thái đăng ký của đội.');
+ const explicit=evt.rounds.filter(r=>norm(r.name).length>=2&&(' '+n+' ').includes(' '+norm(r.name)+' '));
+ if(explicit.length>1)return {body:'Bạn đang hỏi vòng nào? Chọn một vòng và gửi lại câu hỏi.',action:'clarify'};
+ const r=explicit[0]&&explicit[0].id!==round.id?explicit[0]:round;
+ const base=evt.general||'';
+ const faq=activeFAQ(ctx.entries||[],evt.id,r.id,evt.version,ctx.now);
+ const source='Thể lệ · '+r.name;
+ const sentences=lines(r.desc).filter(safe),general=lines(base).filter(safe);
+ if(/to chuc o dau|dia diem|thi o dau|thi tai dau|to chuc tai dau/.test(n)){
+   const place=[...sentences,...general].find(t=>/dia diem|to chuc tai/.test(norm(t)));
+   if(place||evt.location)return yes(place||evt.location,'Thông tin cuộc thi',place);
+ }
+ const extraTopic=/khoa hoc|hoc phi|workshop|ban quyen|tai khoan pro|day figma|dao tao|license|xe buyt|dua don|phuong tien|khach san|cho o|an trua|bua an|chung nhan|chung chi|giai thuong|hoc bong/.exec(n)?.[0];
+ if(extraTopic){
+   const specifics=rank(q,faq.filter(f=>norm(f.q+' '+f.a).includes(extraTopic)).map(f=>({...f,text:f.q}))).filter(f=>f.score>.59&&f.common.length>=2);
+   if(specifics.length>1&&norm(specifics[0].a)!==norm(specifics[1].a))return no('Có nhiều hướng dẫn khác nhau cần BTC xác nhận.');
+   if(specifics[0])return yes(specifics[0].a,'BTC đã duyệt · '+r.name,specifics[0].q);
+   const sourceLine=[...sentences,...general].find(t=>norm(t).includes(extraTopic)&&
+    (!/phi|gia ve/.test(n)||/\bphi\b|gia ve/.test(norm(t)))&&(!/figma/.test(n)||/figma/.test(norm(t))));
+   return sourceLine?yes(sourceLine,'Thông tin cuộc thi',sourceLine):no();
+ }
+ const teamIntent=/(bao nhieu|may|mot|hai|ba|bon|\d+|to(i|i thieu)|toi da|du|so luong) (nguoi|thanh vien|ban)|thi (le|mot minh|ca nhan)|si so|quy mo doi|team size/.test(n);
+ const timeline=/\b(han |han$|deadline|bao gio|may gio|khi nao|ngay nao|thoi gian|lich thi|dong don|mo don)/.test(n)&&!/gioi han|thanh vien/.test(n);
+ const reg=/dang k[yi]|don dang|mo don|dong don|nhan don/.test(n);
+ if(teamIntent&&(!/them|thay doi|doi thanh vien|thay the|rut|du phong|khac truong|nuoc ngoai|khac tinh|khac lop|cung truong/.test(n))){
+   const specific=reg?null:sentences.find(v=>size(v));const range=specific?size(specific):evt.sizes;
+   const src=specific||evt.teamSource;
+   if(range){
+    const [a,b]=range;const count=n.match(/(?:^| )(\d+|mot|hai|ba|bon) (?:nguoi|thanh vien|ban)/)?.[1];
+    const num=Number(count)||({mot:1,hai:2,ba:3,bon:4})[count]||(/mot minh|thi le/.test(n)?1:0);
+    const conflict=!specific&&(evt.min!==a||evt.max!==b);
+    const info=(specific?'Vòng '+r.name:'Đăng ký')+' yêu cầu '+(a===b?a:a+'–'+b)+' thành viên.'+(num?' Đội '+num+' người '+(num>=a&&num<=b?'đủ':'chưa đủ')+' điều kiện về sĩ số.':'');
+    if(conflict)return no(info+' Cấu hình đang đặt '+evt.min+'–'+evt.max+' người, khác thể lệ.');
+    return yes(info,specific?source:'Thể lệ đăng ký',src);
+   }
+ }
+ if(timeline&&!/phi|trao giai|cong bo|ket qua|phuc khao|chung nhan/.test(n)){
+  const clock=(at)=>Date.parse(at.date+'T'+(at.time||'23:59')+':00+07:00');
+  if(!reg&&/con kip|bay gio|gio con|con nop/.test(n)&&r.end&&clock(r.end)<=(ctx.now??Date.now()))return yes('Đã tới giờ đóng vòng theo lịch công bố. Bạn có thể nhờ BTC kiểm tra nếu đã gặp sự cố.',source,sentences.find(t=>dateList(t).length));
+  if(reg&&evt.deadline){
+    if(evt.dateConflict)return no('Hạn đăng ký trong thể lệ khác cấu hình. Cần BTC xác nhận.');
+    if(/mo don|mo dang ky|bat dau/.test(n)&&evt.start)return yes('Ngày mở đăng ký '+evt.start.split('-').reverse().join('/')+'.','Thông tin đăng ký');
+    if(!/mo don|mo dang ky|bat dau/.test(n))return yes('Hạn đăng ký '+(evt.time?evt.time+' ngày ':'')+evt.deadline.split('-').reverse().join('/')+'.','Thông tin đăng ký',evt.deadlineSource);
+  }
+  const dt=sentences.filter(x=>dateList(x).length);
+  if(!reg&&dt.length===1)return yes(dt[0],source,dt[0]);
+  if(dt.length>1)return no('Có nhiều mốc thời gian cần đối chiếu.');
+ }
+ const demo=/figma|prototype|ban mau|tuong tac|demo|thiet ke|deploy|anh tinh|anh chup/.test(n);
+ const matches=rank(q,faq.map(f=>({...f,text:f.q}))).filter(x=>x.score>=.50&&(x.common.length>=2||norm(x.q)===n));
+ if(demo){
+  const f=faq.filter(x=>!/khoa hoc|hoc phi|workshop|ban quyen|dao tao/.test(norm(x.q))&&/figma|prototype/.test(norm(x.q+' '+x.a)));
+  if(f.length>1&&new Set(f.map(x=>norm(x.a))).size>1)return no('Hai hướng dẫn về mẫu tương tác có nội dung khác nhau.');
+  const related=sentences.filter(x=>/figma|prototype|nguyen mau thiet ke|anh tinh|anh chup/.test(norm(x)));
+  const item=f[0];
+  if(related.some(x=>/khong|chua du|cam/.test(norm(x)))&&item&&!related.some(x=>norm(x)===norm(item.a)))return no('Thể lệ và câu trả lời cần đối chiếu lại.');
+  if(related.length)return yes(related.join(' '),source,related[0]);
+  if(item&&/figma|tuong tac|ban mau|thiet ke|anh chup|anh tinh|prototype|deploy/.test(n)){
+    const staticOnly=/anh tinh|anh chup|screenshot|anh figma|hinh chup/.test(n);
+    if(staticOnly&&!/anh|hinh|screenshot/.test(norm(item.a)))return no('Chưa có giải thích rõ về ảnh tĩnh.');
+    return yes(item.a,'BTC đã duyệt · '+r.name,item.q);
+  }
+  if(/figma|tuong tac|ban mau|thiet ke|anh chup|anh tinh|prototype|deploy/.test(n))return no('Mình chưa thấy hướng dẫn đủ rõ cho định dạng này ở vòng '+r.name+'.');
+ }
+ if(matches.length&&(!matches[1]||matches[0].score-matches[1].score>.09||norm(matches[0].a)===norm(matches[1].a)))return yes(matches[0].a,'BTC đã duyệt · '+r.name,matches[0].q);
+ if(matches.length>1)return no('Có nhiều câu trả lời gần giống cần BTC đối chiếu.');
+ if(kind==='requirements'&&/can chuan bi|tai lieu|yeu cau|ho so gom/.test(n)&&r.desc&&sentences.length)return yes(sentences.slice(0,5).join(' '),source);
+ if(/bao nhieu trang|may trang|gioi han trang|so trang|toi da.*trang/.test(n)){
+   const pageLine=sentences.find(x=>/\d+ trang/.test(norm(x)));return pageLine?yes(pageLine,source,pageLine):no();
+ }
+ if(/can nop gi|nop nhung gi|yeu cau (cua |nop |vong |ho so|proposal)|ho so gom|nop gi|can nhung gi|de bai|the le vong/.test(n)&&sentences.length)return yes(sentences.slice(0,6).join(' '),source);
+ const docs=[...sentences.map(text=>({text,src:source})),...general.map(text=>({text,src:'Thông tin cuộc thi'}))];
+ const hits=rank(q,docs).filter(x=>x.score>.29&&x.common.length>=Math.min(2,words(q).length)&&words(q).length>0);
+ const fee=/le phi|chi phi|mat phi|mien phi|dong phi|thu phi/.test(n);
+ if(fee){
+  const fees=docs.filter(x=>/\bphi\b/.test(norm(x.text))&&!/hoc phi|phi van chuyen|phi ban quyen/.test(norm(x.text)));
+  if(fees.some(x=>/mien phi|khong thu/.test(norm(x.text)))&&fees.some(x=>/\d/.test(x.text)&&!/mien phi|khong thu/.test(norm(x.text))))return no('Có nhiều mức lệ phí cần đối chiếu.');
+  const line=fees[0];return line?yes(line.text,line.src,line.text):no();
+ }
+ if(kind==='test'&&/doi tuong|ai duoc/.test(n)){const line=docs.find(x=>/doi tuong|danh cho/.test(norm(x.text)));if(line)return yes(line.text,line.src)}
+ if(hits.length&&hits[0].common.length/words(q).length>=.6&&(hits[0].common.length>=2||hits[0].score>.65))return yes(hits[0].text,hits[0].src,hits[0].text);
+ return no();
+}
+
+function criteria(desc,type){
+ const out=[];const push=(label,weight,mandatory=false)=>{if(label&&!out.some(x=>norm(x.label)===norm(label)))out.push({label,weight,mandatory})};
+ for(const v of lines(desc).filter(safe)){
+  const m=v.match(/^(?:[-*•]\s*)?(.{2,110}?)\s*[:(–-]?\s*(\d{1,3})\s*(?:%|điểm|pts?)\s*\)?[.]?$/iu);
+  if(m){push(m[1].replace(/^tiêu chí\s*[:\-]?\s*/iu,''),Math.max(1,Math.min(100,+m[2])),/bat buoc/.test(norm(v)));continue}
+ }
+ if(!out.length){
+  const n=norm(desc);
+  if(/du an|kinh nghiem|nghien cuu/.test(n))push('Kinh nghiệm dự án',35);
+  if(/ca nhan|vai tro|phan viec|dong gop/.test(n))push('Đóng góp cá nhân',35);
+  if(/bang chung|ket qua|so lieu|thanh tich/.test(n))push('Kết quả có số liệu',30);
+  if(/van de|insight|nhu cau/.test(n))push('Vấn đề người dùng',25);
+  if(/giai phap|san pham/.test(n))push('Giải pháp',25);
+  if(/kiem chung|thu nghiem|do luong/.test(n))push('Kế hoạch kiểm chứng',25);
+  if(/demo|duong dan|link/.test(n))push('Đường dẫn demo',25,true);
+ }
+ if(!out.length)for(const s of lines(desc).filter(safe).slice(0,6))if(s.length>4)push(s.slice(0,110),1);
+ return out;
+}
+function evaluate(rubric,text,ocr=false){
+ const raw=lines(text).filter(safe).filter(t=>!/@|^(?:email|điện thoại|sđt|ngày sinh|giới tính|tên trường|họ tên|địa chỉ|quốc tịch|tôn giáo|dân tộc|tình trạng hôn nhân|date of birth|gender|address|nationality)\s*:/i.test(t));
+ const results=rubric.map(c=>{
+   const n=norm(c.label);let re=null;
+   if(/du an|kinh nghiem/.test(n))re=/du an|tham gia .*nghien cuu|thuc tap|nghien cuu|project/;
+   else if(/ca nhan|phan viec|vai tro|dong gop/.test(n))re=/\b(toi|minh|em|ca nhan|phu trach|dam nhiem) (da |truc tiep )?(viet|xay|thiet ke|tao|tong hop|phu trach|dung|phan tich|tham gia|lap|thuc hien|nghien cuu|dieu phoi|dam nhiem)/;
+   else if(/ket qua|so lieu|thanh tich/.test(n))re=/(tong hop|thu duoc|xu ly|khao sat|giam|tang|dat|phan tich|thu thap).{0,40}\d+/;
+   else if(/van de|nhu cau|insight/.test(n))re=/kho khan|nham|khong tim|van de|bat tien|gap kho|nhu cau/;
+   else if(/giai phap|san pham/.test(n))re=/giai phap|xay dung|tao ra|thiet ke|de xuat|phat trien/;
+   else if(/kiem chung|thu nghiem|do luong/.test(n))re=/(thu voi|do (luong|so|ty le)|kiem thu|phong van|thu nghiem|kiem chung).{0,65}(nguoi|luot|sinh vien|phan hoi|doi|mau|ty le|thoi gian|khach hang)/;
+   const url=/duong dan|link demo|lien ket|demo url/.test(n);
+   const hit=raw.find(x=>{
+    if(/chua (co|lam|dat|thuc hien|tung)|khong (co|lam)|bo sung sau|du dinh se|se bo sung/.test(norm(x))||norm(x)===n)return false;
+    if(url)return /https?:\/\/[a-z0-9.-]+\.[a-z]{2,}/i.test(x);
+    if(re)return re.test(norm(x));
+    const keys=words(c.label).filter(w=>!['bat','buoc','tieu','chi'].includes(w));
+    return keys.length&&keys.filter(k=>words(x).includes(k)).length>=Math.ceil(keys.length*.68)&&norm(x)!==n;
+   });
+   const found=Boolean(hit);
+   return {...c,found,quote:hit?redact(hit):'',points:found?c.weight:0,note:found?(url?'Có link. BTC cần mở kiểm tra quyền và tương tác.':'Tìm thấy đoạn liên quan, cần kiểm tra chất lượng.'):ocr||!text.trim()?'Tài liệu chưa đọc đủ. Xem trực tiếp.':'Chưa thấy căn cứ trong phần đã đọc.'};
+ });
+ const max=results.reduce((v,x)=>v+x.weight,0);
+ const score=ocr||!raw.length||!max?null:Math.round(100*results.reduce((v,x)=>v+x.points,0)/max);
+ return {results,score,manual:score===null||results.some(x=>!x.found&&x.mandatory)};
+}
+export default {fold,norm,lines,words,safe,rank,classify,redact,extract,warnings,size,answer,activeFAQ,draftFAQ,criteria,evaluate,dateList,personal,pending};

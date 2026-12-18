@@ -4,10 +4,10 @@ import { spawnSync } from 'node:child_process';
 import { readFile, mkdtemp, rm, readdir } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
-import { resolve, join, extname } from 'node:path';
+import { resolve, join, extname, sep } from 'node:path';
 
 const types = {'.html':'text/html;charset=utf-8','.js':'text/javascript;charset=utf-8','.mjs':'text/javascript;charset=utf-8','.css':'text/css;charset=utf-8','.json':'application/json','.png':'image/png','.svg':'image/svg+xml','.woff':'font/woff','.woff2':'font/woff2','.ttf':'font/ttf','.pdf':'application/pdf'};
-export async function startHarness(input) {
+export async function startHarness(input, {AI}={}) {
  const dir = resolve(input || '.');
  const backend = join(dir,'backend');
  const build = spawnSync(process.execPath,[join(backend,'scripts/build.mjs')],{
@@ -52,7 +52,7 @@ export async function startHarness(input) {
   let relative=pathname.replace(/^\/+/, '');
   if(!relative||relative.endsWith('/'))relative+='index.html';
   let filename=resolve(root,relative), bytes;
-  if(!filename.startsWith(root+'/'))return new Response('Not Found',{status:404});
+  if(!filename.startsWith(root+sep))return new Response('Not Found',{status:404});
   try{bytes=await readFile(filename);}catch(e){
    if(e.code!=='EISDIR')return new Response('Not Found',{status:404});
    filename=join(filename,'index.html');
@@ -80,7 +80,7 @@ export async function startHarness(input) {
    const p=new URL(url).pathname;
    const out=p.startsWith('/__qa_prototype__/')&&['GET','HEAD'].includes(method)
     ?await staticFile(webRequest,prototypeDir,'/__qa_prototype__')
-    :await worker.fetch(webRequest,{DB:D1,ASSETS,...bindings,AUTH_PEPPER:'synthetic-only-not-a-production-secret-v1'});
+    :await worker.fetch(webRequest,{DB:D1,ASSETS,...bindings,AI,AUTH_PEPPER:'synthetic-only-not-a-production-secret-v1'});
    response.statusCode=out.status;
    for(const [name,value] of out.headers)if(name!=='set-cookie')response.setHeader(name,value);
    const set=out.headers.getSetCookie();if(set.length)response.setHeader('Set-Cookie',set);

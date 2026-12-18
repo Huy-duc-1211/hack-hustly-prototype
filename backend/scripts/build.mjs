@@ -21,6 +21,7 @@ cpSync(new URL('web/projects/',here),new URL('projects/',target),{recursive:true
 if(v47Mode!=='legacy'){
  const v47Assets=new URL('v47/',target);
  mkdirSync(v47Assets,{recursive:true});
+ cpSync(new URL('web/v47/pdfjs/',here),new URL('pdfjs/',v47Assets),{recursive:true});
  for(const path of ['index.html','app.js','style.css','language.js','fonts','hack-hustly-cover.png','event-page-draft']){
   cpSync(new URL(path,prototype),new URL(path,v47Assets),{recursive:true});
  }
@@ -61,6 +62,7 @@ if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(database_id??''))throw
 writeFileSync(new URL('wrangler.generated.json',here),JSON.stringify({
  name:process.env.WRANGLER_CI_OVERRIDE_NAME || 'hackhustly',workers_dev:true,
  main:'worker.mjs',
+ ...(process.env.HUSTLY_WORKERS_AI==='1'?{ai:{binding:'AI'}}:{}),
  compatibility_date:'2026-12-01',
  assets:{directory:'.build',binding:'ASSETS',run_worker_first:[
   '/api/*','/login','/signup','/create-competition','/your-activities','/profile','/projects','/projects/*','/competitions/*','/operations','/operations/*',

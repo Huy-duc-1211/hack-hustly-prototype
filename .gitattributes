@@ -1,0 +1,2 @@
+# v47 verifies the byte hash of this file before applying the web adapters.
+prototype/app.js text eol=lf

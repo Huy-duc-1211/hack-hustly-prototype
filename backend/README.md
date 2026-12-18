@@ -1,5 +1,7 @@
 # Web cuộc thi: API và dữ liệu dùng chung
 
+[Thử tính năng AI trên v47 và kiểm tra bằng D1 cục bộ](AI.md)
+
 Trang chủ, đăng nhập, đăng cuộc thi, chi tiết cuộc thi và hoạt động là các trang chính của hackHustly. Tất cả dùng D1. Vai trò gắn với từng cuộc thi: người tạo là ban tổ chức, người đăng ký là thí sinh. Không có tuyển vai cố định khi mở tài khoản. Mã prototype chỉ dùng làm tài nguyên giao diện, không được xuất bản trong bản này.
 
 Giao diện bám bản prototype v47 và dùng thương hiệu hackHustly độc lập. Các luồng đã nối dữ liệu thật:

@@ -10,6 +10,9 @@ export const teamAccess='(e.account_id=? OR EXISTS(SELECT 1 FROM competition_tea
 export const findTeamEntry=(db,contest,account)=>db.prepare('SELECT e.id FROM entries e WHERE e.competition_id=? AND '+teamAccess).bind(contest,account,account).first();
 const inboxWhere=' WHERE '+teamAccess+' AND c.v47_sample_key IS NULL AND a.publish_at<=? AND '+eligible;
 const capRows=100;
+const inviteInboxWhere="i.invitee_id=? AND i.status='pending' AND i.entry_id IS NULL AND c.visibility='published' AND c.v47_sample_key IS NULL AND c.registration_close>?";
+const inviteInboxSource=" FROM competition_team_invites i JOIN competitions c ON c.id=i.competition_id JOIN accounts lead ON lead.id=i.leader_id ";
+
 const publicShape=row=>({...row,pinned:!!row.pinned,unread:!!row.unread});
 const validConfig=(body,now,original=null)=>{
  const title=compact(body.title,120),message=compact(body.message,4000);
@@ -42,13 +45,18 @@ export async function handleEngagement({db,user,now,p,verb,req,json,err,readBody
   if(!user)return err(401,'Hãy đăng nhập để xem thông báo.');
   if(inbox&&verb==='GET'){
    const {results}=await db.prepare('SELECT '+fields+',c.title AS competition_title,(r.read_at IS NULL) AS unread '+inboxJoin+'LEFT JOIN announcement_reads r ON r.announcement_id=a.id AND r.account_id=?'+inboxWhere+' ORDER BY a.publish_at DESC,a.created_at DESC LIMIT ?').bind(user.id,user.id,user.id,now,capRows).all();
-   return json({viewer:user.handle,notifications:results.map(publicShape),unread:results.filter(n=>n.unread).length},200,{'Cache-Control':'private, no-store',Vary:'Cookie'});
+   const invites=await db.prepare("SELECT i.id,i.competition_id,'Lời mời vào đội' AS title,lead.handle||' mời bạn tham gia đội.' AS message,'team_invite' AS kind,i.created_at AS publish_at,i.created_at,c.title AS competition_title,(i.invite_seen_at IS NULL) AS unread"+inviteInboxSource+" WHERE "+inviteInboxWhere+" ORDER BY i.created_at DESC,i.id DESC LIMIT ?").bind(user.id,now,capRows).all();
+   const notifications=[...results,...invites.results].sort((a,b)=>b.publish_at-a.publish_at||b.created_at-a.created_at||a.id.localeCompare(b.id)).slice(0,capRows).map(publicShape);
+   return json({viewer:user.handle,notifications,unread:notifications.filter(n=>n.unread).length},200,{'Cache-Control':'private, no-store',Vary:'Cookie'});
   }
   if((readAll||singleRead)&&verb==='POST'){
    const list='SELECT a.id,?,?'+inboxJoin+inboxWhere+(singleRead?' AND a.id=?':'')+' ORDER BY a.publish_at DESC,a.created_at DESC LIMIT ?';
    const args=[user.id,now,user.id,user.id,now,...(singleRead?[singleRead[1]]:[]),capRows];
    const changes=await db.prepare('INSERT INTO announcement_reads(announcement_id,account_id,read_at) '+list+' ON CONFLICT(announcement_id,account_id) DO UPDATE SET read_at=excluded.read_at').bind(...args).run();
-   if(singleRead&&!changes.meta?.changes)return err(404,'Không tìm thấy thông báo.');
+   const invites=(!singleRead||!changes.meta?.changes)
+    ? await db.prepare('UPDATE competition_team_invites SET invite_seen_at=COALESCE(invite_seen_at,?) WHERE id IN (SELECT i.id'+inviteInboxSource+' WHERE '+inviteInboxWhere+(singleRead?' AND i.id=?':'')+' ORDER BY i.created_at DESC,i.id DESC LIMIT ?)').bind(now,user.id,now,...(singleRead?[singleRead[1]]:[]),capRows).run()
+    : null;
+   if(singleRead&&!changes.meta?.changes&&!invites?.meta?.changes)return err(404,'Không tìm thấy thông báo.');
    return json({ok:true});
   }
   return err(405,'Phương thức không hỗ trợ.');

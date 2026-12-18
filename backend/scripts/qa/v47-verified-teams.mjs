@@ -52,8 +52,18 @@ try{
   assert.deepEqual((await get(a,200,outsider)).data.invites,[]);
   await post(a+'/'+row.id+'/accept',409,outsider,{});
   await post(entries,409,leader,{...data,inviteIds:[row.id]});
+  const inboxMember=(await get('/api/notifications',200,member)).data.notifications;
+  assert.deepEqual(inboxMember.map(x=>[x.id,x.kind,x.unread]),[[row.id,'team_invite',true]]);
+  assert.deepEqual((await get('/api/notifications',200,outsider)).data.notifications,[]);
+  await post('/api/notifications/'+row.id+'/read',404,outsider,{});
   await login(ally,member);
+  await ally.goto(h.url+'/');await ally.locator('#nb-trigger').click();
+  await ally.getByText('Lời mời vào đội',{exact:true}).click();
+  await ally.locator('#v47-incoming-team').waitFor();
+  assert.equal((await get('/api/notifications',200,member)).data.notifications[0].unread,false);
   await action(ally,'v47-team-accept:'+row.id).click();
+  assert.deepEqual((await get('/api/notifications',200,member)).data.notifications,[]);
+  console.log('PASS only invitee sees native bell invite, opens team card from home, reads independently and accepts with consent.');
   await ally.getByText('Đã chấp nhận',{exact:true}).waitFor();
   assert.equal((await get(contest.path,200,member)).data.entry,null,'acceptance alone must not create a membership');
   await action(main,'v47-team-reload').click();

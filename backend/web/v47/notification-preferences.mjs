@@ -52,12 +52,12 @@ async function nbFetchInbox(){
   if(data.viewer!==v47AccountHandle||!Array.isArray(data.notifications))throw Error('Dữ liệu thông báo không hợp lệ.');
   nbReal.rows=data.notifications.map(n=>{
    if(!nbUuid.test(n.id)||!nbUuid.test(n.competition_id)||typeof n.title!=='string'||typeof n.message!=='string')throw Error('Thông báo không hợp lệ.');
-   return {id:n.id,contest:n.competition_id,title:n.title,message:n.message,kind:'pool',sendAt:n.publish_at,createdAt:n.created_at,unread:n.unread===true};
+   return {id:n.id,contest:n.competition_id,title:n.title,message:n.message,kind:n.kind==='team_invite'?'application':'pool',teamInvite:n.kind==='team_invite',sendAt:n.publish_at,createdAt:n.created_at,unread:n.unread===true};
   });nbReal.inboxError=false;
  }catch{if(token===nbReal.tick){nbReal.rows=null;nbReal.inboxError=true;}}
  finally{nbReal.inboxFlight=0;if(token===nbReal.tick)nbRefresh();}
 }
-function nbAvailableRows(){return nbReal.pref?.channels.pool.inApp?nbReal.rows||[]:[];}
+function nbAvailableRows(){return (nbReal.rows||[]).filter(n=>nbReal.pref?.channels[n.kind]?.inApp);}
 const nbUnread=row=>row.unread;
 async function nbMarkServer(kind,value){
  if(nbReal.reading||!nbReal.rows)return;
@@ -68,7 +68,7 @@ async function nbMarkServer(kind,value){
   await nbRequest(row?'/api/notifications/'+row.id+'/read':'/api/notifications/read-all',{});
   if(row){
    const base=location.pathname.startsWith('/v47/')?'/v47':'';
-   location.assign(base+'/competitions/'+row.contest+'?'+new URLSearchParams({'v47-notice':row.id}));return;
+   location.assign(base+'/competitions/'+row.contest+'?'+new URLSearchParams(row.teamInvite?{'v47-team-invite':row.id}:{'v47-notice':row.id}));return;
   }
   nbReal.rows=nbReal.rows.map(n=>({...n,unread:false}));
  }catch(e){toast(e.message);}

@@ -41,6 +41,12 @@ export default function addV47RealTeams(source){
    if(fresh.viewer!==v47AccountHandle||!Array.isArray(fresh.invites))throw Error('Không tải được lời mời.');
    db.rows=fresh.invites.filter(x=>token.test(x?.id??'')&&typeof x.handle==='string');
    db.available=fresh.open===true;db.status='ready';
+   const focus=params.get('v47-team-invite');
+   if(focus&&token.test(focus)&&db.rows.some(i=>i.id===focus&&i.direction==='incoming')){
+    const next=new URL(location.href);next.searchParams.delete('v47-team-invite');history.replaceState(null,'',next);
+    bridge.session.page='event';bridge.session.tab='overview';
+    queueMicrotask(()=>document.getElementById('v47-incoming-team')?.scrollIntoView({block:'center'}));
+   }
   }catch(e){if(seq!==db.seq)return;db.status='error';db.rows=[];db.error=e.message||'Không tải được lời mời.';}
   bridge.render();
  }
@@ -57,7 +63,7 @@ export default function addV47RealTeams(source){
  }
  function incoming(){
   if(!db.bridge?.model||db.bridge.model.entry||!incomingRows().length)return '';
-  return card('<h3>Lời mời vào đội</h3>'+incomingRows().map(r=>'<div class="row"><b data-no-i18n>'+esc(r.handle)+'</b><span class="muted">'+progress(r)+'</span>'+
+  return card('<h3 id="v47-incoming-team">Lời mời vào đội</h3>' +incomingRows().map(r=>'<div class="row"><b data-no-i18n>'+esc(r.handle)+'</b><span class="muted">'+progress(r)+'</span>'+
    (r.status==='pending'&&db.available?btn('v47-team-accept:'+r.id,'Chấp nhận','primary',db.busy):'')+btn('v47-team-decline:'+r.id,'Từ chối','',db.busy)+'</div>').join('')+btn('v47-team-reload','Tải lại lời mời','',db.busy),'stack');
  }
  async function write(bridge,tail,body){

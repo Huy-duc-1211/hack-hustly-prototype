@@ -17,8 +17,10 @@ export async function handleAwards({db,user,now,p,verb,json,err,readBody,req}){
   const {results:prizes}=await db.prepare('SELECT id,title,details FROM competition_prizes WHERE competition_id=? ORDER BY created_at,id').bind(id).all();
   if(kind==='prizes')return json({prizes});
   if(!owner&&!release)return json({published:false,awards:[]});
-  const {results:awards}=await db.prepare('SELECT p.id AS prize_id,p.title,e.team,a.entry_id FROM competition_awards a JOIN competition_prizes p ON p.id=a.prize_id JOIN entries e ON e.id=a.entry_id WHERE a.competition_id=? ORDER BY p.created_at,e.team').bind(id).all();
-  return json({published:!!release,awards:owner?awards:awards.map(({entry_id,...row})=>row)});
+  const {results:awards}=await db.prepare('SELECT p.id AS prize_id,p.title,e.team,a.entry_id,e.account_id FROM competition_awards a JOIN competition_prizes p ON p.id=a.prize_id JOIN entries e ON e.id=a.entry_id WHERE a.competition_id=? ORDER BY p.created_at,e.team').bind(id).all();
+  const visible=awards.map(({entry_id,account_id,...row})=>owner?{...row,entry_id}:row);
+  const personal=!owner&&user&&release?{my_awards:awards.filter(w=>w.account_id===user.id).map(w=>w.title)}:{};
+  return json({published:!!release,awards:visible,...personal});
  }
  if(!owner)return err(user?403:401,'Chỉ ban tổ chức được cập nhật giải thưởng.');
  if(release)return err(409,'Kết quả đã công bố; không được thay đổi ở màn này.');

@@ -5,21 +5,31 @@ const fmt=t=>new Date(t).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
 const statuses={registered:'Đã đăng ký',advanced:'Qua vòng',submitted:'Đã nộp bài',reviewed:'Đã nhận xét'};
 const uuid=/^[0-9a-f-]{36}$/;
 const base='/api/competitions';
-const paths={home:'/',login:'/login',signup:'/signup',mine:'/your-activities',profile:'/profile',create:'/create-competition'};
+const v47Mode=document.documentElement.dataset.v47Ui;
+const v47Events=new Set(['8f60a53a-24b2-455a-ae02-6346d40142cf','14002697-b0f2-49d3-a7f4-d529bb339753']);
+const v47Home=v47Mode==='root'?'/':v47Mode==='stage'?'/v47/':null;
+const legacyPrefix=v47Mode==='root'&&/^\/live(?:\/|$)/.test(location.pathname)?'/live':'';
+const paths={home:legacyPrefix||'/',login:'/login',signup:'/signup',mine:'/your-activities',profile:'/profile',create:'/create-competition'};
 const projectPath=/^\/projects(?:\/(?:new|mine|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}(?:\?apply=1)?))?$/;
-const route=(name,id)=>name==='org-manage'&&uuid.test(id??'')?'/competitions/'+id+'/manage':name==='projects'&&projectPath.test(id??'')?id:name==='event'&&uuid.test(id??'')?'/competitions/'+id:(paths[name]??'/');
+const route=(name,id)=>name==='org-manage'&&uuid.test(id??'')?'/competitions/'+id+'/manage':name==='projects'&&projectPath.test(id??'')?id:name==='event'&&uuid.test(id??'')?legacyPrefix+'/competitions/'+id:(paths[name]??'/');
 function parseRoute(path){
  if(typeof path!=='string')return null;
  path=path.replace(/\/$/,'')||'/';
  if(projectPath.test(path))return {name:'projects',id:path};
  const manage=path.match(/^\/competitions\/([a-f0-9-]{36})\/manage$/);if(manage)return {name:'org-manage',id:manage[1]};
- const event=path.match(/^\/competitions\/([a-f0-9-]{36})$/);
+ const event=path.match(/^\/(?:live\/)?competitions\/([a-f0-9-]{36})$/);
  if(event)return {name:'event',id:event[1]};
  const row=Object.entries(paths).find(([,value])=>value===path);
  return row?{name:row[0],id:null}:null;
 }
 function readReturn(){
- const next=parseRoute(new URLSearchParams(location.search).get('next'));
+ const to=new URLSearchParams(location.search).get('next');
+ const v47RouteReturn=/^\/(v47\/)?competitions\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.exec(to??'');
+ if(v47RouteReturn&&v47Events.has(v47RouteReturn[2])&&(v47Mode==='root'||(v47Mode==='stage'&&v47RouteReturn[1])))return {name:'event',id:v47RouteReturn[2],href:to};
+ if(v47Home&&(to===v47Home||to==='/v47/'||to==='/v47/event-page-draft/'||(v47Mode==='root'&&to==='/event-page-draft/')))return {name:'home',id:null,href:to};
+ const legacyReturn=/^\/live\/competitions\/([a-f0-9-]{36})$/.exec(to??'');
+ if(v47Mode==='root'&&legacyReturn)return {name:'event',id:legacyReturn[1],href:to};
+ const next=parseRoute(to);
  return next&&['event','mine','create','home','profile','projects','org-manage'].includes(next.name)?next:null;
 }
 const facets={
@@ -37,7 +47,8 @@ function applyTheme(){
  document.documentElement.classList.toggle('event-light',displayTheme==='light');
  document.querySelectorAll('[data-toggle-theme]').forEach(btn=>{btn.textContent=displayTheme==='light'?'☀':'☾';btn.setAttribute('aria-pressed',String(displayTheme==='light'));});
 }
-const syncDiscovery=()=>{if(location.pathname==='/'){const url=HustlyDiscoveryView.url({query,page,selection});if(url!==location.pathname+location.search)history.replaceState(null,'',url);}};
+const liveHomeUrl=()=>{const u=HustlyDiscoveryView.url({query,page,selection});return legacyPrefix?legacyPrefix+u.slice(1):u;};
+const syncDiscovery=()=>{if(location.pathname===paths.home){const url=liveHomeUrl();if(url!==location.pathname+location.search)history.replaceState(null,'',url);}};
 const selection=new Map();
 const stateOf=c=>Date.now()<(c.registration_open??0)?'Sắp diễn ra':Date.now()<c.registration_close?'Đang mở':Date.now()<c.submission_close?'Đang diễn ra':'Đã kết thúc';
 const facetValue=(c,key)=>key==='status'?stateOf(c):(c[key]??null);
@@ -93,12 +104,14 @@ function selectField(key){
 const forms={
   auth:(signup)=>{
    const mode=signup?'signup':'login', action=signup?'Tạo tài khoản':'Đăng nhập';
-   const label=signup?'Tạo tài khoản':'Đăng nhập tài khoản';
+   const label=signup?'Tạo tài khoản':v47Home?'Đăng nhập':'Đăng nhập tài khoản';
+   const intro=v47Home?'Vui lòng đăng nhập để tiếp tục.':'Chào mừng bạn đến với hackHustly.';
+   const note=v47Home?'Tài khoản thử nghiệm. Không dùng mật khẩu của Hustlyspace gốc.':'Tài khoản riêng của hackHustly. Không dùng mật khẩu Hustlyspace.';
    // screen() has already normalized the protected return URL for this auth page.
    const next=new URLSearchParams(location.search).get('next');
    const alternate=paths[signup?'login':'signup']+(next?'?'+new URLSearchParams({next}).toString():'');
    const eye='<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>';
-   return '<section class="live-auth-page" aria-labelledby="auth-title"><h1 id="auth-title">'+label+'</h1><p class="live-auth-intro">Chào mừng bạn đến với hackHustly.</p><form class="live-auth-form" data-form="'+mode+'" aria-describedby="auth-note">'+field('handle','Tên đăng nhập','required pattern="[a-zA-Z0-9](?:[a-zA-Z0-9_]|-){2,31}" maxlength="32" placeholder="Nhập tên đăng nhập…" autocomplete="username" autocapitalize="none" spellcheck="false"')+'<label for="live-password">Mật khẩu</label><div class="live-password-field"><input id="live-password" name="password" type="password" required minlength="12" maxlength="128" placeholder="Nhập mật khẩu…" autocomplete="'+(signup?'new-password':'current-password')+'"><button type="button" class="live-eye" data-action="reveal-password" aria-controls="live-password" aria-label="Hiện mật khẩu" aria-pressed="false">'+eye+'</button></div>'+(signup?'<p class="live-auth-hint">Mật khẩu tối thiểu 12 ký tự.</p>':'')+btn(action)+'</form><p class="live-auth-bottom">'+(signup?'Đã có tài khoản?':'Chưa có tài khoản?')+' <a class="live-auth-switch" href="'+esc(alternate)+'" data-view="'+(signup?'login':'signup')+'">'+(signup?'Đăng nhập':'Tạo tài khoản của tôi')+'</a></p><p class="live-auth-hint" id="auth-note">Tài khoản riêng của hackHustly. Không dùng mật khẩu Hustlyspace.</p></section>';
+   return '<section class="live-auth-page" aria-labelledby="auth-title"><h1 id="auth-title">'+label+'</h1><p class="live-auth-intro">'+esc(intro)+'</p><form class="live-auth-form" data-form="'+mode+'" aria-describedby="auth-note">'+field('handle','Tên đăng nhập','required pattern="[a-zA-Z0-9](?:[a-zA-Z0-9_]|-){2,31}" maxlength="32" placeholder="Nhập tên đăng nhập…" autocomplete="username" autocapitalize="none" spellcheck="false"')+'<label for="live-password">Mật khẩu</label><div class="live-password-field"><input id="live-password" name="password" type="password" required minlength="12" maxlength="128" placeholder="Nhập mật khẩu…" autocomplete="'+(signup?'new-password':'current-password')+'"><button type="button" class="live-eye" data-action="reveal-password" aria-controls="live-password" aria-label="Hiện mật khẩu" aria-pressed="false">'+eye+'</button></div>'+(signup?'<p class="live-auth-hint">Mật khẩu tối thiểu 12 ký tự.</p>':'')+btn(action)+'</form><p class="live-auth-bottom">'+(signup?'Đã có tài khoản?':'Chưa có tài khoản?')+' <a class="live-auth-switch" href="'+esc(alternate)+'" data-view="'+(signup?'login':'signup')+'">'+(signup?'Đăng nhập':'Tạo tài khoản của tôi')+'</a></p><p class="live-auth-hint" id="auth-note">'+esc(note)+'</p></section>';
   },
   create:()=>title('Đăng cuộc thi','Giờ hiển thị theo Việt Nam (UTC+7).')+'<form class="card stack" data-form="create">'+field('title','Tên cuộc thi','required maxlength="160"')+field('organization','Ban tổ chức','required maxlength="160"')+'<div class="live-facet-fields">'+Object.keys(facets).slice(1).map(selectField).join('')+'</div><label>Mô tả<textarea name="description" required maxlength="4000"></textarea></label>'+field('registrationClose','Hạn đăng ký','required type="datetime-local"')+field('submissionClose','Hạn nộp bài','required type="datetime-local"')+btn('Đăng cuộc thi')+'</form>',
   profile:p=>title('Hồ sơ của bạn','Thông tin này chỉ bạn xem được.')+'<form class="card stack" data-form="profile">'+field('display_name','Tên hiển thị','required maxlength="60" value="'+esc(p.display_name)+'"')+'<label>Giới thiệu<textarea name="bio" maxlength="1000">'+esc(p.bio)+'</textarea></label>'+field('skills','Kỹ năng','maxlength="360" value="'+esc(p.skills)+'"')+btn('Lưu hồ sơ')+'</form>',
@@ -253,11 +266,12 @@ async function screen(screenName,id,{replace=false,draftId=null}={}){
  const mine=++pending;current=screenName;eventId=id??null;msg.textContent='';
  const isAuth=screenName==='login'||screenName==='signup';
  document.body.classList.toggle('live-auth-mode',isAuth);
+ document.body.classList.toggle('v47-auth',isAuth&&!!v47Home);
  document.body.dataset.screen=['home','event'].includes(screenName)?screenName:'live';
  if(screenName==='event')document.body.dataset.eventLayout='public';else delete document.body.dataset.eventLayout;
- const next=isAuth&&authReturn?new URLSearchParams({next:route(authReturn.name,authReturn.id)}).toString():'';
+ const next=isAuth&&authReturn?new URLSearchParams({next:authReturn.href??route(authReturn.name,authReturn.id)}).toString():'';
  const hash=screenName==='event'&&location.pathname===route(screenName,id)&&/^#ev-(about|rounds|prizes|organizers|updates|workflow)$/.test(location.hash)?location.hash:'';
- const path=screenName==='home'?HustlyDiscoveryView.url({query,page,selection}):route(screenName,id)+(next?'?'+next:(screenName==='create'&&uuid.test(draftId??'')?'?'+new URLSearchParams({draft:draftId}):''))+hash;
+ const path=screenName==='home'?liveHomeUrl():route(screenName,id)+(next?'?'+next:(screenName==='create'&&uuid.test(draftId??'')?'?'+new URLSearchParams({draft:draftId}):''))+hash;
  if(replace)history.replaceState(null,'',path);else if(path!==location.pathname+location.search+location.hash)history.pushState(null,'',path);
  try{
   me=(await request('/api/me')).handle;
@@ -269,7 +283,7 @@ async function screen(screenName,id,{replace=false,draftId=null}={}){
    if(me){document.title=(screenName==='org-manage'?'Chỉnh sửa cuộc thi':'Đăng cuộc thi')+' · hackHustly';globalThis.hustlyOrganizer.mount(main,{mode:screenName==='org-manage'?'edit':'create',id,initialDraft:draftId});window.hustlyEngagement?.mounted({handle:me});return;}
    if(screenName==='org-manage'){main.innerHTML=title('Chỉnh sửa cuộc thi')+'<button class="btn primary" data-view="login">Đăng nhập để tiếp tục</button>';return;}
   }
-  if(screenName==='login'||screenName==='signup'){document.title='hackHustly · '+(screenName==='signup'?'Tạo tài khoản':'Đăng nhập');html=forms.auth(screenName==='signup');}
+  if(screenName==='login'||screenName==='signup'){document.title=(v47Home?'':'hackHustly · ')+(screenName==='signup'?'Tạo tài khoản':'Đăng nhập');html=forms.auth(screenName==='signup');}
   else document.title='hackHustly · Cuộc thi';
   if(screenName==='create')html=me?forms.create():title('Đăng cuộc thi')+'<button class="btn primary" data-view="login">Đăng nhập để tiếp tục</button>';
   else if(screenName==='profile'){
@@ -379,7 +393,7 @@ document.addEventListener('submit',async e=>{
  if(button.disabled)return;button.disabled=true;msg.textContent='';
  try{
   if(action==='login'||action==='signup'){
-   await post('/api/'+action,data);const back=authReturn;authReturn=null;if(back?.name==='projects'){location.assign(route('projects',back.id));return;}await screen(back?.name==='login'||!back?'home':back.name,back?.id);return;
+   await post('/api/'+action,data);const back=authReturn;authReturn=null;if(back?.href||(!back&&v47Home)){location.assign(back?.href??v47Home);return;}if(back?.name==='projects'){location.assign(route('projects',back.id));return;}await screen(back?.name==='login'||!back?'home':back.name,back?.id);return;
   }
   if(action==='profile'){
    await post('/api/profile',data);await screen('profile');msg.textContent='Đã lưu hồ sơ.';return;

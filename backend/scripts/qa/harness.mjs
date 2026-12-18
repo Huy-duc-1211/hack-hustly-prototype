@@ -45,6 +45,7 @@ export async function startHarness(input) {
   }
  };
  const assetDir=join(backend,'.build'), prototypeDir=join(dir,'prototype');
+ const bindings=JSON.parse(await readFile(join(backend,'wrangler.generated.json'),'utf8')).vars??{};
  async function staticFile(req,root,prefix=''){
   const pathname=decodeURIComponent(new URL(req.url).pathname).slice(prefix.length);
   if(pathname.split('/').some(x=>x==='..')||/[\\\0]/.test(pathname))return new Response('Not Found',{status:404});
@@ -74,7 +75,7 @@ export async function startHarness(input) {
    const p=new URL(url).pathname;
    const out=p.startsWith('/__qa_prototype__/')&&['GET','HEAD'].includes(method)
     ?await staticFile(webRequest,prototypeDir,'/__qa_prototype__')
-    :await worker.fetch(webRequest,{DB:D1,ASSETS,AUTH_PEPPER:'synthetic-only-not-a-production-secret-v1'});
+    :await worker.fetch(webRequest,{DB:D1,ASSETS,...bindings,AUTH_PEPPER:'synthetic-only-not-a-production-secret-v1'});
    response.statusCode=out.status;
    for(const [name,value] of out.headers)if(name!=='set-cookie')response.setHeader(name,value);
    const set=out.headers.getSetCookie();if(set.length)response.setHeader('Set-Cookie',set);

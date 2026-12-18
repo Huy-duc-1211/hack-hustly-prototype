@@ -57,3 +57,15 @@ CHROMIUM_BIN="$HH_CHROMIUM_PATH" node backend/scripts/test-projects-browser.cjs
 ```
 
 Các lệnh tạo dữ liệu giả trong cơ sở dữ liệu riêng; không ghi dữ liệu vào bản Cloudflare.
+
+## Bản dùng lại nguyên giao diện prototype v47
+
+Link gốc của prototype và nhánh `main` giữ nguyên. Worker mặc định phục vụ bản v47 làm giao diện chính ở tên miền mới: khách gặp trang đăng nhập trung tính trước; sau đăng nhập đi thẳng vào ứng dụng v47. Tệp HTML/CSS, ngôn ngữ, ảnh và phông chữ đến từ snapshot `prototype/` không chỉnh sửa. Phần JavaScript bổ sung chỉ ráp khi checksum của snapshot trùng khớp. Các thẻ mẫu giữ nguyên; hai cuộc thi TEST có sẵn sử dụng dữ liệu từ D1.
+
+Để kiểm tra luồng đã phát hành trên dữ liệu giả, dùng:
+```sh
+node backend/scripts/qa/v47-routes.mjs .
+HH_CHROMIUM_PATH=/path/to/chromium node backend/scripts/qa/v47-auth-browser.mjs .
+```
+
+`HUSTLY_V47_UI=stage` giữ giao diện đang chạy tại `/` và chỉ bật v47 tại `/v47/`; `HUSTLY_V47_UI=legacy` trở về giao diện Worker trước đó mà không đổi dữ liệu. Các màn còn lại của v47 không được tự động chuyển từ mô phỏng sang quy trình dữ liệu thật; chi tiết/đăng ký và một số thao tác quản lý trên hai cuộc thi TEST đã được nối rõ ràng.

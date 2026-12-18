@@ -70,3 +70,6 @@ body[data-screen=event] .live-header{display:none}
  body[data-screen=home] .live-header .live-logo{font-size:1.1rem}
  body[data-screen=home] .homegrid .home-listcard{min-height:161px}
 }
+
+/* The v47 entry gate is independent from the original Hustlyspace. */
+.v47-auth .live-header .live-logo{display:none}

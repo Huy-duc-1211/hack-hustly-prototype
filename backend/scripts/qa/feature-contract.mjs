@@ -65,6 +65,16 @@ try{
  assert.equal(published.published,true);
  assert.equal(published.awards[0].team,'Synthetic feature team');
  assert.equal(Object.hasOwn(published.awards[0],'entry_id'),false);
+ assert.equal(Object.hasOwn(published.awards[0],'account_id'),false);
+ assert.equal(Object.hasOwn(published,'my_awards'),false);
+ const duplicate=(await signup('feature-duplicate-team')).session;
+ const duplicateName=await set(url+'/entries',201,duplicate,{team:'Synthetic feature team',slogan:'same name'});
+ assert.ok(duplicateName.data.id);
+ assert.deepEqual((await get(url+'/awards',200,entrant)).data.my_awards,['QA Prize']);
+ assert.deepEqual((await get(url+'/awards',200,duplicate)).data.my_awards,[]);
+ assert.deepEqual((await get(url+'/awards',200,outsider)).data.my_awards,[]);
+ assert.equal(Object.hasOwn((await get(url+'/awards',200,host)).data.awards[0],'account_id'),false);
+
  await set(url+'/prizes',409,host,{title:'Unexpected late prize'});
  await set(url+'/close',200,host,{});
  await get(url,200,entrant);

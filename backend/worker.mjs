@@ -170,10 +170,65 @@ async function api(req,env,url){
  }
  return err(404,'Không tìm thấy.');
 }
+// Read-only asset routing. The v47 HTML keeps its original relative URLs byte-for-byte.
+const exactUuid='[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
+const exactEvent=new RegExp('^/competitions/('+exactUuid+')(/?)$');
+const v47Events=new Set(['8f60a53a-24b2-455a-ae02-6346d40142cf','14002697-b0f2-49d3-a7f4-d529bb339753']);
+const legacyEvent=new RegExp('^/live/competitions/'+exactUuid+'/?$');
+const v47Assets=/^(?:app\.js|style\.css|language\.js|hack-hustly-cover\.png|fonts\/(?:Manrope\.ttf|OFL-Manrope\.txt|OFL\.txt|inter-bold\.woff|inter-regular\.woff))$/;
+const asset=(env,req,origin,path)=>env.ASSETS.fetch(new Request(new URL(path,origin),req));
+async function v47Document(req,env,url,path){
+ const next=url.pathname;
+ const token=cookie(req);
+ const toAuth=()=>new Response(null,{status:302,headers:{
+  Location:'/login?'+new URLSearchParams({next}),'Cache-Control':'private, no-store',Vary:'Cookie'
+ }});
+ if(!token)return toAuth();
+ try{
+  if(!await findAccount(env.DB,token,Date.now()))return toAuth();
+  const view=await asset(env,req,url.origin,path);
+  const headers=new Headers(view.headers);
+  headers.set('Cache-Control','private, no-store');
+  headers.append('Vary','Cookie');
+  return new Response(view.body,{status:view.status,statusText:view.statusText,headers});
+ }catch(error){
+  console.error('V47 document binding failed:',error?.name||'Error');
+  return new Response('Tạm thời không xác minh được phiên đăng nhập.',{status:503,headers:{'Cache-Control':'no-store','Content-Type':'text/plain;charset=UTF-8'}});
+ }
+}
+function v47Route(req,env,url){
+ const root=env.HUSTLY_V47_UI==='root';
+ if(!root&&env.HUSTLY_V47_UI!=='stage')return null;
+ const pathname=url.pathname, stage=pathname==='/v47'||pathname.startsWith('/v47/');
+ if(!stage&&!root)return null;
+ const path=stage?pathname.slice(4):pathname;
+ if(path==='')return new Response(null,{status:308,headers:{Location:'/v47/'+url.search,'Cache-Control':'no-store'}});
+ if(path==='/')return v47Document(req,env,url,'/v47/');
+ const event=exactEvent.exec(path);
+ if(event&&v47Events.has(event[1])){
+  // A trailing slash would resolve v47's "./app.js" in a different directory.
+  if(event[2])return new Response(null,{status:308,headers:{Location:pathname.slice(0,-1)+url.search,'Cache-Control':'no-store'}});
+  return v47Document(req,env,url,'/v47/');
+ }
+ if(/^\/event-page-draft\/?$/.test(path)){
+  if(!path.endsWith('/'))return new Response(null,{status:308,headers:{Location:pathname+'/'+url.search,'Cache-Control':'no-store'}});
+  return v47Document(req,env,url,'/v47/event-page-draft/');
+ }
+ const file=path.replace(/^\/(?:competitions\/)?/,'');
+ if(v47Assets.test(file))return asset(env,req,url.origin,'/v47/'+file+url.search);
+ // Stage-only old operations pages are explicitly linked to canonical routes, never arbitrary path rewrites.
+ if(stage)return new Response('Không tìm thấy.',{status:404,headers:{'Content-Type':'text/plain;charset=UTF-8','Cache-Control':'no-store'}});
+ return null;
+}
 export default {async fetch(req,env){
  const url=new URL(req.url);
  if(!url.pathname.startsWith('/api/')){
   if(req.method==='GET'||req.method==='HEAD'){
+   const optionalV47=v47Route(req,env,url);
+   if(optionalV47)return optionalV47;
+   if(env.HUSTLY_V47_UI==='root'&&(/^\/live\/?$/.test(url.pathname)||legacyEvent.test(url.pathname))){
+    return asset(env,req,url.origin,'/');
+   }
    if(url.pathname==='/operations'||url.pathname==='/operations/'){
     const id=url.searchParams.get('id'),view=url.searchParams.get('view'),views={login:'/login',signup:'/signup',mine:'/your-activities',create:'/create-competition'};
     const path=/^[a-f0-9-]{36}$/.test(id??'')?'/competitions/'+id:(Object.hasOwn(views,view)?views[view]:'/');

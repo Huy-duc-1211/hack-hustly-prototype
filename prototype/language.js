@@ -151,6 +151,8 @@ Demo invitation saved. Nothing was sent.|Đã lưu lời mời thử. Chưa gử
 Owner|Chủ sở hữu
 participants not registered|thí sinh chưa đăng ký
 teams advanced|đội đi tiếp
+teams advancing|đội đi tiếp
+Competition rounds|Các vòng thi
 No participants or teams match your filters.|Không có thí sinh hay đội thi phù hợp với bộ lọc.
 One row per person, filter by round, status, tribe|Danh sách cá nhân, lọc theo vòng, trạng thái, tribe
 One row per team, with its members|Mỗi đội một dòng, gồm các thành viên
@@ -303,6 +305,26 @@ Team slogan|Slogan đội
 Team cover picture|Ảnh bìa đội
 Your answer|Câu trả lời của bạn
 Add teammate|Thêm đồng đội
+Competing|Đang thi
+Out|Đã dừng
+Passed round|Đã qua vòng
+Stopped at this round|Dừng tại vòng này
+Team · participants|Đội · thí sinh
+Result|Kết quả
+now in Round|hiện ở Vòng
+with|với
+Competition feedback|Góp ý cuộc thi
+Send a short form so participants can rate the competition. Only organizers see the results.|Gửi biểu mẫu ngắn để thí sinh đánh giá cuộc thi. Chỉ ban tổ chức xem được kết quả.
+Prizes & certificates|Giải thưởng và chứng nhận
+Send certificates to participants after the competition — each person gets one, based on their result.|Gửi chứng nhận sau cuộc thi. Mỗi thí sinh nhận một chứng nhận dựa trên kết quả.
+Send certificates in 3 steps|Gửi chứng nhận trong 3 bước
+Got it, hide this|Đã hiểu, ẩn hướng dẫn
+Upload a PNG or PDF in section 1.|Tải mẫu PNG hoặc PDF ở mục 1.
+Match each group to a template below.|Chọn mẫu chứng nhận cho từng nhóm ở bên dưới.
+Pick a channel and time, then confirm below.|Chọn kênh và thời gian gửi, rồi xác nhận bên dưới.
+Edit the competition's general info and its rounds (description, dates) here.|Chỉnh sửa thông tin chung và các vòng của cuộc thi tại đây.
+Up to 5 images. The first one is the main image.|Tối đa 5 ảnh. Ảnh đầu tiên là ảnh chính.
+Available after the team leader completes their profile.|Có thể thêm đồng đội khi trưởng nhóm đã hoàn tất hồ sơ.
 Remove|Xóa
 Cancel|Hủy
 Back|Quay lại
@@ -539,6 +561,7 @@ End date|Ngày kết thúc
 Application Start|Ngày bắt đầu nhận đơn
 Application Start Date|Ngày bắt đầu nhận đơn
 Application Deadline|Hạn nộp đơn
+Application deadline must be later than the application start.|Hạn nộp đơn phải sau thời điểm bắt đầu nhận đơn.
 Application End Date|Hạn nộp đơn
 Booklet URL|URL booklet
 Social Media|Mạng xã hội
@@ -954,6 +977,10 @@ Live|Đang diễn ra
     let result=table.get(core);
     if(result===undefined&&core.startsWith('+ ')){const rest=table.get(core.slice(2));if(rest!==undefined)result='+ '+rest;}
     if(current==='vi'&&element){
+      if(element.closest('.host-info-editor')){
+        const infoCopy={'Competition information sections':'Các mục thông tin cuộc thi','Basic info':'Thông tin cơ bản','Team & conditions':'Đội & điều kiện','Rounds':'Vòng thi','Prizes & organizers':'Giải thưởng & BTC','Team Settings':'Cài đặt đội','Min Team Size':'Quy mô đội tối thiểu','Max Team Size':'Quy mô đội tối đa','Host Type':'Loại đơn vị tổ chức','Student Org':'CLB/Tổ chức sinh viên','Company':'Doanh nghiệp','Open To':'Đối tượng tham gia','High School Student':'Học sinh THPT','University Student':'Sinh viên đại học','Professional':'Người đi làm'};
+        if(Object.hasOwn(infoCopy,core))result=infoCopy[core];
+      }
       if(element.closest('.hosthead,.admin-grid,.adminnav,#dialog')&&['Feedback','Certificate'].includes(core))result=core==='Feedback'?'Góp ý':'Chứng nhận';
       if(element.closest('.host-timeline,.host-overview-metrics,.host-matrix,.host-share-modal')){
         const hostNumbers=[

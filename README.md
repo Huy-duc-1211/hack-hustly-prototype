@@ -1,6 +1,6 @@
 # HACK@HUSTLY · Prototype web
 
-Bản nền tương tác phục vụ bài thi HACK@HUSTLY 2026. Đây là prototype độc lập, không phải trang chính thức hoặc mã nguồn của Hustlyspace. Bản hiện tại mô phỏng các luồng cuộc thi của thí sinh và ban tổ chức; chưa phải bản Enhance hoàn chỉnh.
+Bản nền tương tác phục vụ bài thi HACK@HUSTLY 2026. Đây là prototype độc lập, không phải trang chính thức hoặc mã nguồn của Hustlyspace. Nhánh `main` khớp với bản web công khai v47. Bản hiện tại mô phỏng các luồng cuộc thi của thí sinh và ban tổ chức; chưa phải bản Enhance hoàn chỉnh.
 
 - **[Mở bản chạy thử](https://tro-ly-cuoc-thi-hustly.phamhuyduc121106.chatgpt.site)** · không cần đăng nhập.
 - **[Bản lưu mã nguồn ngày 18/12/2026](https://github.com/Huy-duc-1211/hack-hustly-prototype/tree/b1ebad3435018ba1941c8e0f645ada36dd3fb79c)** · link cố định, không thay đổi khi nhánh `main` có bản cập nhật.
@@ -34,8 +34,8 @@ Dữ liệu demo lưu cục bộ theo trình duyệt. Không dùng hồ sơ th�
 - `prototype/style.css`: bố cục, màu sắc và giao diện.
 - `prototype/language.js`: nhãn và nội dung giao diện Việt/Anh.
 - `prototype/event-page-draft/index.html`: trang xem trước và chỉnh trang cuộc thi.
-- `prototype/prototype-cover.svg`: ảnh bìa mẫu.
-- `prototype/fonts/`: phông Inter và tệp giấy phép `OFL.txt`.
+- `prototype/hack-hustly-cover.png`: ảnh bìa mẫu.
+- `prototype/fonts/`: phông Inter, Manrope và các tệp giấy phép tương ứng.
 
 ## Cập nhật tiếp
 

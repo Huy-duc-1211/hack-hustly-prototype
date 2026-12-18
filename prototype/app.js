@@ -489,7 +489,7 @@ function activityEventInfo(c=s.c){
   tags:[eventType(c),d.createCategory,...(d.createSubcategories?.length?d.createSubcategories:[d.createSubcategory]),...(createPreviewSizeValid(c.min,c.max)?[creatorAboutTeam(c.min,c.max)]:[]),...eventAudience(c).split(' · ')].filter(Boolean)};
 }
 function activityEventArtwork(info){
- const c=info.c,src=c.banner||(eventHasCover(c)?'prototype-cover.svg':'');
+ const c=info.c,src=c.banner||(eventHasCover(c)?'hack-hustly-cover.png':'');
  return '<span class="home-art activity-art" aria-hidden="true">'+(src?'<img src="'+esc(src)+'" alt="">':'<span>'+esc(c.title.trim().split(/\s+/).slice(0,2).map(x=>x.charAt(0)).join('').toUpperCase())+'</span>')+'</span>';
 }
 function activityContestCard(info,host){
@@ -854,11 +854,14 @@ function registrationSteps(preview=false,previewConfig=null){
  const leader='<div class="apply-member-person"><span class="apply-member-avatar">T</span><div><b>You</b> '+badge(preview?'Team leader':'TEAM LEADER')+(preview?'<p class="small muted">Not signed up yet</p>':'')+'</div>'+(preview?badge('No profile','warn'):'')+'</div>';
  const profile=preview?'<div class="apply-member-profile"><div><b>Add your profile</b><p class="small muted">Your details will fill this application automatically.</p></div>'+btn('preview-profile','Add your profile','primary')+'</div>':'';
  const members=!preview?Array.from({length:Math.max(0,memberCount-1)},(_,i)=>card('<div class="apply-member-person"><span class="apply-member-avatar">'+(i+1)+'</span><b>Teammate '+(i+1)+'</b>'+btn('apply-remove-member:'+(i+1),'Remove')+'</div>','apply-member-card')).join(''):'';
- const memberForm='<h3>Team Members</h3><p class="muted">Profiles come across automatically — only the organizer questions need answering.</p><div class="apply-members"><div class="titleline"><b>Members <span class="muted">· team size '+c.min+'–'+memberLimit+'</span></b><strong class="small apply-member-count">'+memberCount+'/'+memberLimit+' added</strong></div>'+(preview?'<p class="small muted">The first member is the team leader — that\'s you. Sign up before adding teammates.</p>':'')+card(leader+profile,'apply-member-card'+(preview?' apply-member-warning':''))+members+(preview?'<p class="apply-add-member preview-add-teammate" aria-disabled="true"><span>+ Add teammate — available once the team leader\'s profile is set up</span></p>':'<button type="button" class="apply-add-member" data-a="apply-add-member" '+(memberCount>=memberLimit?'disabled':'')+'><span>＋ Add teammate</span></button>')+'<input id="teamSize" type="hidden" value="'+memberCount+'"></div>';
+ const memberForm='<h3>Team Members</h3><p class="muted">Profiles come across automatically — only the organizer questions need answering.</p><div class="apply-members"><div class="titleline"><b>Members <span class="muted">· team size '+c.min+'–'+memberLimit+'</span></b><strong class="small apply-member-count">'+memberCount+'/'+memberLimit+' added</strong></div>'+(preview?'<p class="small muted">The first member is the team leader — that\'s you. Sign up before adding teammates.</p>':'')+card(leader+profile,'apply-member-card'+(preview?' apply-member-warning':''))+members+(preview?'<div class="apply-add-member preview-add-teammate" aria-disabled="true"><span class="preview-teammate-label"><span aria-hidden="true">＋</span> <span>Add teammate</span></span><small>'+hostRegT('Available once the team leader’s profile is set up','Dùng được khi đội trưởng đã có hồ sơ')+'</small></div>':'<button type="button" class="apply-add-member" data-a="apply-add-member" '+(memberCount>=memberLimit?'disabled':'')+'><span>＋ Add teammate</span></button>')+'<input id="teamSize" type="hidden" value="'+memberCount+'"></div>';
  const coverIcon='<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.4"/><path d="m3 17 6-6 4 3 3-3 5 5"/></svg>';
  const coverContent=!preview&&teamCoverPreview?'<img src="'+esc(teamCoverPreview.url)+'" alt="Team cover picture">':coverIcon+'<b>'+(!preview&&a.coverName?esc(a.coverName):'Drop a team cover photo')+'</b><span>or '+btn('apply-cover','browse files','cover-link',preview)+'</span>';
  const teamForm='<h3>Your Team</h3><p class="muted">Name your team and answer the team-level details.</p>'+field(preview?'prevName':'teamName','Team name <span class="apply-required">*</span>',preview?(hostPreviewValues.prevName||''):(a.name||t.name),'placeholder="e.g., The Brandsmiths" maxlength="50"'+(preview?'':' required'))+field(preview?'prevSlogan':'teamDraftSlogan','Team slogan <span class="apply-required">*</span>',preview?(hostPreviewValues.prevSlogan||''):(a.slogan||t.slogan),'placeholder="e.g., Small team, loud ideas" maxlength="55"'+(preview?'':' required'))+'<div><span class="label">Team cover picture <span class="apply-required">*</span></span><p class="small muted">Shown on your team card · 1:1 square</p><input type="file" id="teamCover" accept="image/*" hidden '+(preview?'disabled':'')+'><div class="banner-placeholder team-cover muted" data-team-cover>'+coverContent+'</div></div>'+(!preview&&!applicantCustomQuestions(c)?area('application',esc(c.question),a.answer||'','Your answer'):questionBlock('team'));
- return '<section class="apply-box"><div class="apply-head stack"><div class="titleline"><div class="row"><span class="host-thumb"></span><div><h1>'+esc(c.title)+'</h1><p class="muted small">'+esc(c.org)+'</p></div></div><div class="muted small apply-deadline">Closes in<br>'+badge(preview?esc(previewClosesIn(c)):c.reg?esc(c.ends):'Closed','warn')+'</div></div><div class="apply-steps"><button type="button" data-a="'+(preview?'preview-step:team':'apply-back')+'" class="done '+(!step&&!extraStage?'active':'')+'">Your Team <span aria-hidden="true">›</span></button><button type="button" data-a="'+(preview?'preview-step:members':'apply-jump')+'" class="'+(step?'active':'')+'">Team Members <span aria-hidden="true">›</span></button>'+(extra?'<button type="button" data-a="'+(preview?'preview-step:extra':'apply-extra-jump')+'" class="'+(extraStage?'active':'')+'">Additional Questions <span aria-hidden="true">›</span></button>':'')+'</div></div><form id="'+(preview?'preview-form':extraStage?'apply-extra':step?'apply':'apply-team')+'"'+(preview?' novalidate':'')+' class="apply-fields stack">'+(extraStage?'<h3>Additional Questions</h3>'+questionBlock('extra'):step?memberForm+questionBlock('members'):teamForm)+'<div class="titleline apply-actions">'+btn(preview?(extraStage?'preview-step:members':step?'preview-step:team':'preview-close'):(extraStage?'apply-back-members':step?'apply-back':'etab:overview'),step||extraStage?'Back':'Cancel')+'<div class="apply-next">'+(preview?'<span class="small muted" role="status">Draft saved · just now</span>':a.savedAt?'<span class="small muted">Draft saved · just now</span>':'')+'<button class="btn primary" '+(!c.reg&&!preview?'disabled':'')+'>'+(extraStage||step&&!extra?'Submit application':'Continue')+'</button></div></div></form></section>';
+ const steps=[['team','Your Team'],['members','Team Members'],...(extra?[['extra','Additional Questions']]:[])];
+ const stepIndex=Math.max(0,steps.findIndex(([key])=>key===hostPreviewStep));
+ const previewStepTrack='<ol class="apply-steps host-preview-step-list" aria-label="Application steps">'+steps.map(([key,label],index)=>'<li><button type="button" class="host-preview-step'+(index<=stepIndex?' is-started':'')+'" data-a="preview-step:'+key+'"'+(index===stepIndex?' aria-current="step"':'')+'><span class="host-preview-step-bar" aria-hidden="true"></span><span class="host-preview-step-title"><span>'+label+'</span><span class="host-preview-step-arrow" aria-hidden="true">›</span></span></button></li>').join('')+'</ol>';
+ return '<section class="apply-box"><div class="apply-head stack"><div class="titleline"><div class="row"><span class="host-thumb"></span><div><h1>'+esc(c.title)+'</h1><p class="muted small">'+esc(preview?(c.details?.createLocation&&c.details.createLocation!=='Select city'?c.details.createLocation:c.org):c.org)+'</p></div></div><div class="muted small apply-deadline">Closes in<br>'+badge(preview?esc(previewClosesIn(c)):c.reg?esc(c.ends):'Closed','warn')+'</div></div>'+(preview?previewStepTrack:'<div class="apply-steps"><button type="button" data-a="apply-back" class="done '+(!step&&!extraStage?'active':'')+'">Your Team <span aria-hidden="true">›</span></button><button type="button" data-a="apply-jump" class="'+(step?'active':'')+'">Team Members <span aria-hidden="true">›</span></button>'+(extra?'<button type="button" data-a="apply-extra-jump" class="'+(extraStage?'active':'')+'">Additional Questions <span aria-hidden="true">›</span></button>':'')+'</div>')+'</div><form id="'+(preview?'preview-form':extraStage?'apply-extra':step?'apply':'apply-team')+'"'+(preview?' novalidate':'')+' class="apply-fields stack">'+(extraStage?'<h3>Additional Questions</h3>'+questionBlock('extra'):step?memberForm+questionBlock('members'):teamForm)+'<div class="titleline apply-actions">'+btn(preview?(extraStage?'preview-step:members':step?'preview-step:team':'preview-close'):(extraStage?'apply-back-members':step?'apply-back':'etab:overview'),step||extraStage?'Back':'Cancel')+'<div class="apply-next">'+(preview?'<span class="small muted" role="status">Draft saved · just now</span>':a.savedAt?'<span class="small muted">Draft saved · just now</span>':'')+'<button class="btn primary" '+(!c.reg&&!preview?'disabled':'')+'>'+(extraStage||step&&!extra?(preview?hostRegT('Submit application','Nộp đơn'):'Submit application'):'Continue')+'</button></div></div></form></section>';
 }
 const eventMonth=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
 const eventDeadline=c=>{
@@ -1018,7 +1021,7 @@ function competitionEvent(t,c,main){
  const registration=card(applicationLabel+'<div class="stack tight">'+(closed?btn('etab:teams','Follow in the pool →','primary')+workflow:workflow+btn('etab:teams','Find teammates'))+'</div><div class="divider"></div><dl>'+(applicantCount?'<dt>Applicants</dt><dd>'+applicantCount+'</dd>':'')+'<dt>Team size</dt><dd>'+esc(c.min)+' – '+esc(c.max)+'</dd><dt>Location</dt><dd>'+esc(loc)+'</dd><dt>Open to</dt><dd>'+esc(eventAudience(c))+'</dd><dt>Type</dt><dd>'+esc(eventType(c))+'</dd></dl>','registration-side'+(closed?' event-closed':''));
  const share=s.hideShare?'':card('<div class="titleline"><span class="share-link-icon" aria-hidden="true">'+eventIcons.link+'</span><span class="small muted">Copy the link and share it with your friends to help more people find this competition.</span>'+eventIcon('Dismiss','×','dismiss-share')+'</div>'+btn('event-share','Copy link','primary'),'event-share');
  const actions='<div class="row event-assistant-actions">'+btn('ai:participant','✦ Hỏi trợ lý AI','ghost')+(s.role==='organizer'?btn('go:host','Edit Event Page'):'')+'</div>';
- return '<div class="event-page'+(cover?' event-branded':'')+(c.publicReference?' event-reference':'')+'"><div class="event-utility">'+(s.role==='organizer'?'':link('go:home','← Back to hustly.space'))+'<span class="event-utility-end">'+eventIcon('Toggle theme',themeGlyph(),'event-theme')+btn('event-language','EN','head-icon language-trigger')+contestSocial+'</span></div><div class="event-title"><div class="event-swatch">'+(cover||editedCover?'<img src="'+esc(editedCover||'./prototype-cover.svg')+'" alt="'+esc(c.title)+'" width="208" height="208">':'<span>'+esc(c.title.trim().charAt(0).toUpperCase()||'H')+'</span>')+'</div><div>'+badge(upcoming?'Upcoming':closed?'Ongoing':'Open',availability==='open'?'good':'event-ongoing')+'<h1>'+esc(c.title)+'</h1><p class="muted">'+esc(c.org)+'</p></div></div><div class="event-layout"><div class="event-main">'+nav+main+'</div><aside class="event-aside stack">'+registration+share+actions+(s.ticket?.reply?card('<h3>BTC đã phản hồi</h3><p class="small">'+esc(s.ticket.reply)+'</p>'):'')+'</aside></div>'+eventFooter()+'</div>';
+ return '<div class="event-page'+(cover?' event-branded':'')+(c.publicReference?' event-reference':'')+'"><div class="event-utility">'+(s.role==='organizer'?'':link('go:home','← Back to hustly.space'))+'<span class="event-utility-end">'+eventIcon('Toggle theme',themeGlyph(),'event-theme')+btn('event-language','EN','head-icon language-trigger')+contestSocial+'</span></div><div class="event-title"><div class="event-swatch">'+(cover||editedCover?'<img src="'+esc(editedCover||'./hack-hustly-cover.png')+'" alt="'+esc(c.title)+'" width="208" height="208">':'<span>'+esc(c.title.trim().charAt(0).toUpperCase()||'H')+'</span>')+'</div><div>'+badge(upcoming?'Upcoming':closed?'Ongoing':'Open',availability==='open'?'good':'event-ongoing')+'<h1>'+esc(c.title)+'</h1><p class="muted">'+esc(c.org)+'</p></div></div><div class="event-layout"><div class="event-main">'+nav+main+'</div><aside class="event-aside stack">'+registration+share+actions+(s.ticket?.reply?card('<h3>BTC đã phản hồi</h3><p class="small">'+esc(s.ticket.reply)+'</p>'):'')+'</aside></div>'+eventFooter()+'</div>';
 }
 function eventOrganizerRow(p,org){
  const link=eventLink(p.social), name=p.name||org||'';
@@ -1370,7 +1373,29 @@ const createDate=(id,label,v={},required=false)=>'<div><label class="label" for=
  '<input id="'+id+'Text" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" maxlength="10" data-create-date-text="'+id+'" value="'+esc(creatorDateText(v[id]))+'"'+(required?' required':'')+'>'+
  '<input id="'+id+'" class="creator-date-native" data-create-date-native type="date" tabindex="-1" aria-hidden="true" value="'+esc(v[id]||'')+'">'+
  '<button type="button" class="creator-date-button" data-a="create-calendar:'+id+'" aria-label="Calendar" title="Calendar">'+creatorPreviewIcon('calendar',16)+'</button></div>'+
- '<input id="'+id+'Time" aria-label="Time — '+label+'" type="time" value="'+esc(v[id+'Time']||'23:59')+'"></div></div>';
+ '<input id="'+id+'Time" aria-label="Time — '+label+'" type="time" value="'+esc(v[id+'Time']||'23:59')+'"></div>'+(id==='createAppEnd'?'<p class="creator-field-error creator-registration-window-error" id="creator-registration-window-error" role="alert" hidden></p>':'')+'</div>';
+const registrationWindowError='Application deadline must be later than the application start.';
+function registrationWindowInvalid(d={}){
+ const start=creatorDateMoment(d.createAppStart,d.createAppStartTime);
+ const end=creatorDateMoment(d.createAppEnd,d.createAppEndTime);
+ return Number.isFinite(start)&&Number.isFinite(end)&&end<=start;
+}
+function creatorShowRegistrationWindowError(d,focus=false){
+ const bad=registrationWindowInvalid(d);
+ const note=$('#creator-registration-window-error'),field=$('#createAppEndTime');
+ if(!note||!field)return bad;
+ note.hidden=!bad;
+ if(bad){
+  note.textContent=registrationWindowError;
+  field.setAttribute('aria-invalid','true');
+  field.setAttribute('aria-describedby',note.id);
+  window.hustlyLanguage?.sync('#'+note.id);
+  if(focus)field.focus?.();
+ }else if(field.getAttribute('aria-describedby')===note.id){
+  field.removeAttribute('aria-describedby');field.removeAttribute('aria-invalid');
+ }
+ return bad;
+}
 const createDatePair=(items,v,required=false)=>'<div class="form-grid date-grid">'+items.map(([id,label])=>createDate(id,label,v,required)).join('')+'</div>';
 const createChoice=(id,heading,vals,choice,kind)=>'<fieldset class="creator-choice"><legend class="label">'+heading+'</legend><div class="row">'+vals.map((v,i)=>'<label class="choice"><input type="'+kind+'" name="'+id+'" id="'+id+i+'" value="'+esc(v)+'"'+(choice?.includes(v)?' checked':'')+'><span>'+esc(v)+'</span></label>').join('')+'</div></fieldset>';
 function creatorInfoSignature(v){
@@ -1702,11 +1727,13 @@ function createReview(v){
  return '<div class="creator-review"><header class="creator-review-bar"><div class="row">'+btn('create-review-back','‹ Back to editing')+'</div><nav class="row" aria-label="Review &amp; create">'+btn('create-review-tab:form','Submission form',isEvent?'':'primary')+btn('create-review-tab:event','Event page',isEvent?'primary':'')+'</nav><div class="row">'+btn(seen?'create-review-back':isEvent?'create-review-tab:form':'create-review-tab:event','Good to go ✓','primary')+'</div></header><div class="creator-review-content">'+(isEvent?evt:formPreview)+'</div></div>';
 }
 function createApplicantForm(v){
- const tab=s.createApplyTab||'team', d=v.details||{}, items=(v.questions||[]).filter(q=>q.group===tab), stage=(id,label)=>btn('create-preview-applicant:'+id,label,id===tab?'primary':'');
+ const tab=s.createApplyTab||'team', d=v.details||{}, items=(v.questions||[]).filter(q=>q.group===tab);
+ const steps=[['team','Your Team'],['members','Team Members'],...((v.questions||[]).some(q=>q.group==='extra')?[['extra','Additional Questions']]:[])];
+ const stage=([id,label],index)=>'<button type="button" class="creator-preview-step" data-a="create-preview-applicant:'+id+'"'+(id===tab?' aria-current="step"':'')+'><span class="creator-preview-step-index" aria-hidden="true">'+(index+1)+'</span><span class="creator-preview-step-label">'+esc(label)+'</span></button>';
  const coverIcon='<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.4"/><path d="m3 17 6-6 4 3 3-3 5 5"/></svg>';
- const profile='<div class="apply-members"><div class="titleline"><b>Members <span class="muted">· team size '+v.min+'–'+v.max+'</span></b><strong class="small apply-member-count">1/'+v.max+' added</strong></div><p class="small muted">The first member is the team leader — that\'s you. Sign up before adding teammates.</p><div class="card apply-member-card apply-member-warning"><div class="apply-member-person"><span class="apply-member-avatar" aria-hidden="true">T</span><div><b>You</b> '+badge('Team leader')+'<p class="small muted">Not signed up yet</p></div>'+badge('No profile','warn')+'</div><div class="apply-member-profile"><div><b>Add your profile</b><p class="small muted">Your details will fill this application automatically.</p></div>'+btn('preview-profile','Add your profile','primary')+'</div></div><p class="apply-add-member preview-add-teammate" aria-disabled="true"><span>+ Add teammate — available once the team leader\'s profile is set up</span></p></div>';
+ const profile='<div class="apply-members"><div class="titleline"><b>Members <span class="muted">· team size '+v.min+'–'+v.max+'</span></b><strong class="small apply-member-count">1/'+v.max+' added</strong></div><p class="small muted">The first member is the team leader — that\'s you. Sign up before adding teammates.</p><div class="card apply-member-card apply-member-warning"><div class="apply-member-person"><span class="apply-member-avatar" aria-hidden="true">T</span><div><b>You</b> '+badge('Team leader')+'<p class="small muted">Not signed up yet</p></div>'+badge('No profile','warn')+'</div><div class="apply-member-profile"><div><b>Add your profile</b><p class="small muted">Your details will fill this application automatically.</p></div>'+btn('preview-profile','Add your profile','primary')+'</div></div><div class="apply-add-member preview-add-teammate" aria-disabled="true"><span class="preview-teammate-label"><span aria-hidden="true">＋</span> <span>Add teammate</span></span><small>Available after the team leader completes their profile.</small></div></div>';
 
- return '<section class="apply-box creator-apply-review"><p class="small muted creator-preview-disclaimer">Click through the form as an applicant would. Nothing here is saved or sent.</p><div class="apply-head stack"><div class="titleline"><div class="row"><span class="host-thumb"></span><div><h1>'+esc(v.title)+'</h1><p class="small muted">'+esc(v.org)+'</p></div></div><div class="small muted">Closes in<br>'+badge(esc(Number.isFinite(creatorDateMoment(d.createAppEnd,d.createAppEndTime))?creatorWaitLabel(creatorDateMoment(d.createAppEnd,d.createAppEndTime)):'TBD'),'warn')+'</div></div><div class="apply-steps">'+stage('team','Your Team ›')+stage('members','Team Members ›')+((v.questions||[]).some(q=>q.group==='extra')?stage('extra','Additional Questions ›'):'')+'</div></div><div class="apply-fields stack">'+(
+ return '<section class="apply-box creator-apply-review"><p class="small muted creator-preview-disclaimer">Click through the form as an applicant would. Nothing here is saved or sent.</p><div class="apply-head stack"><div class="titleline"><div class="row"><span class="host-thumb"></span><div><h1>'+esc(v.title)+'</h1><p class="small muted">'+esc(v.org)+'</p></div></div><div class="small muted">Closes in<br>'+badge(esc(Number.isFinite(creatorDateMoment(d.createAppEnd,d.createAppEndTime))?creatorWaitLabel(creatorDateMoment(d.createAppEnd,d.createAppEndTime)):'TBD'),'warn')+'</div></div><nav class="creator-preview-steps" aria-label="Application steps" style="--preview-step-count:'+steps.length+'">'+steps.map(stage).join('')+'</nav></div><div class="apply-fields stack">'+(
  tab==='team'?'<h3>Your Team</h3><p class="muted">Name your team and answer the team-level details.</p><div class="stack">'+field('reviewTeamName','Team name <span class="apply-required">*</span>','','placeholder="e.g., The Brandsmiths"')+field('reviewTeamSlogan','Team slogan <span class="apply-required">*</span>','','placeholder="e.g., Small team, loud ideas"')+'<div><span class="label">Team cover picture <span class="apply-required">*</span></span><p class="small muted">Shown on your team card · 1:1 square</p><input type="file" id="reviewTeamCover" accept="image/*" hidden disabled><div class="banner-placeholder team-cover muted">'+coverIcon+'<b>Drop a team cover photo</b><span>or '+btn('apply-cover','browse files','cover-link',true)+'</span></div></div></div>':tab==='members'?'<h3>Team Members</h3><p class="muted">Profiles come across automatically — only the organizer questions need answering.</p>' + profile:'<h3>Additional Questions</h3>')+
  items.map((q,i)=>applicantQuestionHTML({q,type:q.type,id:'c-applicant-'+i,member:null},{}).replace(/type="file"/g,'type="file" disabled')).join('')+'<div class="titleline apply-actions">'+btn(tab==='team'?(creatorStandaloneEvent?'create-review-tab:event':'create-review-back'):'create-preview-applicant:'+(tab==='members'?'team':'members'),tab==='team'?'Cancel':'Back')+'<div class="apply-next"><span class="small muted" role="status">Draft saved · just now</span>'+btn('create-preview-next',tab==='team'||(tab==='members'&&(v.questions||[]).some(q=>q.group==='extra'))?'Continue':'Submit application','primary')+'</div></div></div></section>';
 }
@@ -1751,6 +1778,7 @@ function teamSettingsValid(min,max){
 function createBasicValid(v){
  if(!creatorDateFieldsValid())return false;
  const d=v.details;
+ if(creatorShowRegistrationWindowError(d,true))return false;
  if(!teamSettingsValid(v.min,v.max)){
   const field=$(!teamSizeInRange(v.min)?'#newMin':'#newMax');
   if(field){
@@ -1992,6 +2020,7 @@ function createAction(a,v,b){
  if(a==='create-publish-back'){dialog='';s.createTerms=false;}
  if(a==='create-publish-confirm'){
   if(dialog!=='create-publish'||s.tab!=='registration'||!s.createTerms||!s.createReviewed||!s.draft||s.createReviewedSignature!==createRegistrationSignature(s.draft)||!creatorRegistrationValid(s.draft))return true;
+  if(registrationWindowInvalid(s.draft.details)){dialog='';s.tab='overview';render();creatorShowRegistrationWindowError(s.draft.details,true);return true;}
   const previous={competition:s.c,team:s.team};
   (s.priorCompetitions??=[]).push(previous);
   if(s.priorCompetitions.length>4)s.priorCompetitions.shift();
@@ -2062,6 +2091,7 @@ function createLiveInput(e){
     if(chosen.length){const error=$('#error-createSubcategory');error?.remove?.();gate?.removeAttribute('aria-invalid');}
    }
    const v=s.draft=createReadBasic(), d=v.details;
+   if(/^createApp(?:Start|End)(?:Text|Time)?$/.test(id))creatorShowRegistrationWindowError(d);
    if(id==='newMin'||id==='newMax')d.createTeamSizeEdited=true;
    if((id==='newMin'||id==='newMax')&&createPreviewSizeValid(v.min,v.max)){
     for(const selector of ['#newMin','#newMax']){const field=$(selector);field?.removeAttribute('aria-invalid');field?.removeAttribute('aria-describedby');}
@@ -2180,7 +2210,7 @@ function hostRegQuestionPicker(index,q,group=''){
 }
 function hostRegControl(index,q){
  const open=s.hostRegQuestion===index, name=q.text||'Question', img=String(q.image||'');
- const button='<button class="btn host-reg-question-title" type="button" data-a="host-reg-edit:'+index+'" aria-expanded="'+open+'"'+(!open?' aria-label="Edit question: '+esc(name)+'"':'')+'><span>'+(open?'Collapse':'<strong data-no-i18n>'+esc(name)+'</strong>'+(q.helper?'<small class="muted" data-no-i18n>'+esc(q.helper)+'</small>':'')+'<small class="muted">'+esc(q.type)+'</small>')+'</span><span aria-hidden="true">⌄</span></button>';
+ const button='<button class="btn host-reg-question-title" type="button" data-a="host-reg-edit:'+index+'" aria-expanded="'+open+'"'+(!open?' aria-label="'+hostRegT('Edit question: ','Sửa câu hỏi: ')+esc(name)+'"':'')+'><span>'+(open?'Collapse':'<strong data-no-i18n>'+esc(name)+'</strong>'+(q.helper?'<small class="muted" data-no-i18n>'+esc(q.helper)+'</small>':'')+'<small class="muted">'+(q.type==='Short answer'?hostRegT('Short answer text','Câu trả lời ngắn'):esc(q.type))+'</small>')+'</span><span aria-hidden="true">⌄</span></button>';
  if(!open)return '<section class="card stack tight host-reg-question">'+button+'</section>';
  return '<section class="card stack tight host-reg-question"><div class="titleline">'+btn('host-reg-add-below:'+index,'Add question below')+button+'</div>'+
  '<textarea data-host-reg-field="'+index+'.text" aria-label="Question" placeholder="Question" maxlength="255">'+esc(q.text)+'</textarea>'+
@@ -2204,32 +2234,52 @@ function hostRegImageChange(e){
 }
 document.addEventListener('change',hostRegImageChange);
 
+// host-reg-parity-v4 — aligned to the observable organizer registration editor; no persisted state added.
+function hostRegVI(){return window.hustlyLanguage?.getLang?.()==='vi'||document.documentElement.lang==='vi';}
+function hostRegT(en,vi){return hostRegVI()?vi:en;}
 function hostRegistrationEditor(){
- const d=hostRegDraft();
+ const d=hostRegDraft(), previewMode=Boolean(s.previewReg);
  const qCount=group=>d.questions.filter(q=>q.group===group).length;
  const per=qCount('members'), team=qCount('team')+qCount('extra'), size=Math.max(1,Number(s.c.max)||1), total=per*size+team;
- const minutes=Math.max(1,Math.ceil(total/3)), vi=window.hustlyLanguage?.getLang?.()==='vi'||document.documentElement.lang==='vi';
- const estimate=vi?'Đội '+size+' người điền tổng cộng '+total+' câu trả lời, khoảng '+minutes+' phút.':'A '+size+'-person team fills '+total+' answers in total, ~'+minutes+' min.';
- const summary=badge(per+' per-person · '+team+' team questions')+'<p class="small muted host-reg-estimate">'+estimate+' <span>Per-person questions are answered by each teammate from their own account.</span></p>';
- const radio=(method,title,body)=>'<label class="stack tight host-reg-option"><span class="row"><input type="radio" name="host-reg-method" data-a="host-reg-method:'+method+'" '+(d.method===method?'checked':'')+'><b>'+title+'</b></span>'+(d.method===method?'<span class="small muted">'+body+'</span>':'')+'</label>';
- const aside=card('<b class="eyebrow">Applicants register via</b><div class="stack tight" role="radiogroup" aria-label="Applicants register via">'+radio('hustly','✦ hustly form','Applicants register on hustly. You manage every answer and team here.')+radio('external','External link','Applicants register outside hustly.')+'</div>')+
- (d.method==='hustly'?card('<b class="eyebrow">Start from a template</b><p class="muted small">Fills every step — edit anything after.</p><div class="stack tight template-options">'+hostRegTemplates.map(([key,title,desc])=>'<button type="button" class="template-option host-reg-template '+(key===d.template?'chosen':'')+'" data-a="host-reg-template:'+key+'" aria-pressed="'+(key===d.template)+'"><b>'+title+'</b><span class="muted small">'+desc+'</span></button>').join('')+'</div>')+
- card('<b class="eyebrow">Form settings</b><p><b>One application per team</b><br><span class="small muted">Always on — duplicate team submissions are blocked.</span></p><p class="small muted">Email me each submission<br>Not available yet — no email is sent.</p><div>'+summary+'</div>'):'');
- const body=d.method==='external'?card('<h3>External link</h3><div class="stack tight"><label class="label" for="host-reg-external">Registration URL</label><input id="host-reg-external" type="url" data-host-reg-field="external" placeholder="https://" value="'+esc(d.external)+'"></div>'):'<div class="stack">'+hostRegGroups.map(([key,step,name,desc])=>{
-  const items=d.questions.map((q,i)=>q.group===key?hostRegControl(i,q):'').join('');
-  return '<section class="stack tight reg-step"><div class="titleline"><div><b class="eyebrow">'+step+'</b>'+(key==='extra'?' '+badge('Optional'):'')+'<h3>'+name+'</h3></div>'+badge(qCount(key)+' '+(qCount(key)===1?'question':'questions'))+'</div><p class="muted">'+desc+'</p>'+
-   (key==='team'?card('<div><b>Team card</b> · <span class="creator-team-card-fields"><span>Cover</span>, <span>Team name</span><span class="required-mark" aria-hidden="true">*</span>, <span>Team slogan</span><span class="required-mark" aria-hidden="true">*</span></span><p class="small muted">Shown in the team pool</p></div><span class="badge" title="Default — cannot be deleted">Default</span>','pinned-team-card'):'')+
-   (key==='members'?btn('host-reg-profile-hint','See what hustly already collects'):'')+
-   items+hostRegQuestionPicker(null,null,key)+'</section>';
+ const mins=Math.max(1,Math.ceil(total/3));
+ const t=hostRegT;
+ const estimate=t('A '+size+'-person team fills '+total+' answers in total, ~'+mins+' min each. Per-person questions are answered by each teammate from their own account.','Đội '+size+' người điền tổng cộng '+total+' câu trả lời, ~'+mins+' phút. Câu hỏi mỗi người do từng thành viên tự trả lời bằng tài khoản của họ.');
+ const summary='<b>'+t(per+' per-person · '+team+' team questions',per+' câu mỗi người · '+team+' câu cho đội')+'</b><p class="small muted host-reg-estimate">'+estimate+'</p>';
+ const via=t('Applicants register via','Thí sinh đăng ký qua'), external=t('External link','Link ngoài');
+ const radio=(method,title)=>'<label class="host-reg-option"><input type="radio" name="host-reg-method" data-a="host-reg-method:'+method+'" '+(d.method===method?'checked':'')+(previewMode?' disabled':'')+'><span>'+title+'</span></label>';
+ const stateSwitch=(label,on)=>'<span class="host-reg-fixed-toggle" data-on="'+on+'" role="img" aria-label="'+label+'"></span>';
+ const oneTeam=t('One application per team','Mỗi đội một đơn'), email=t('Email me each submission','Email cho tôi mỗi khi có đơn');
+ const setting=(title,text,on,note='')=>'<div class="host-reg-setting"><div><b>'+title+'</b><p class="small muted">'+text+'</p>'+note+'</div>'+stateSwitch(title,on)+'</div>';
+ const templates=[
+   [t('Team competition','Thi theo đội'),t('Personal details per member, team info, and team questions.','Thông tin từng thành viên, thông tin đội và câu hỏi cho đội.')],
+   [t('Individual competition','Thi cá nhân'),t('About you, then the competition questions.','Thông tin cá nhân, sau đó là câu hỏi cuộc thi.')],
+   [t('Freestyle','Tự do'),t('Blank form — add only the questions you want, in any order.','Form trống — tự thêm câu hỏi theo thứ tự bạn muốn.')]
+ ];
+ const aside=card('<b>'+via+'</b><div class="host-reg-method-switch" role="radiogroup" aria-label="'+via+'">'+radio('hustly','<span aria-hidden="true">✦</span> hustly form')+radio('external',external)+'</div><p class="small muted host-reg-method-note">'+(d.method==='hustly'?t('Applicants register on hustly. You manage every answer and team here.','Thí sinh đăng ký trên hustly. Bạn quản lí mọi câu trả lời và đội tại đây.'):t('Applicants register outside hustly.','Thí sinh đăng ký bên ngoài hustly.'))+'</p>','host-reg-panel host-reg-method-panel')+
+ (d.method==='hustly'?card('<b>'+t('Start from a template','Bắt đầu từ mẫu')+'</b><p class="muted small">'+t('Fills every step — edit anything after.','Điền sẵn mọi bước — chỉnh sửa tuỳ ý sau đó.')+'</p><div class="host-reg-template-list">'+hostRegTemplates.map(([key],i)=>'<button type="button" class="host-reg-template" data-a="host-reg-template:'+key+'" aria-pressed="'+(key===d.template)+'"'+(previewMode?' disabled':'')+'><span><b>'+templates[i][0]+'</b><small class="muted">'+templates[i][1]+'</small></span><span class="host-reg-template-dot" aria-hidden="true">'+(key===d.template?'✓':'')+'</span></button>').join('')+'</div>','host-reg-panel host-reg-templates-panel')+
+ card('<b class="host-reg-setting-heading">'+t('FORM SETTINGS','Cài đặt form')+'</b>'+setting(oneTeam,t('Always on — duplicate team submissions are blocked.','Luôn bật — đơn trùng của cùng một đội sẽ bị chặn.'),true)+setting(email,t('Instant notification to organizers','Thông báo ngay cho ban tổ chức.'),false,'<p class="small muted">'+t('Not available yet — no email is sent.','Chưa khả dụng — hệ thống chưa gửi email.')+'</p>'),'host-reg-panel host-reg-settings-panel')+
+ card(summary,'host-reg-panel host-reg-summary-panel'):'');
+ const groupNames=[t('Your Team','Đội của bạn'),t('Team Members','Thành viên'),t('Additional Questions','Câu hỏi thêm')];
+ const groupDescs=[
+   t('Team-level details, asked once alongside the team name.','Thông tin chung của đội, hỏi một lần cùng tên đội.'),
+   t('Asked of every member — only ask what their hustly profile doesn’t already cover.','Hỏi từng thành viên — chỉ hỏi những gì hồ sơ hustly chưa có.'),
+   t('The competition questions, answered once for the team as a whole.','Câu hỏi của cuộc thi, cả đội trả lời chung một lần.')
+ ];
+ const body=d.method==='external'?card('<h3>'+external+'</h3><div class="stack tight"><label class="label" for="host-reg-external">'+t('Registration URL','URL đăng ký')+'</label><input id="host-reg-external" type="url" data-host-reg-field="external" placeholder="https://" value="'+esc(d.external)+'"></div>'):'<div class="host-reg-step-list">'+hostRegGroups.map(([key,step],i)=>{
+  const items=d.questions.map((q,idx)=>q.group===key?hostRegControl(idx,q):'').join(''), count=qCount(key);
+  const pinned='<section class="card pinned-team-card"><div class="host-reg-team-card-content"><span class="host-reg-cover-tile" aria-hidden="true">1:1</span><div><b>'+t('Team card · cover, team name','Team card · cover, tên đội')+'<span class="host-card-required" aria-hidden="true">*</span>, '+t('slogan','slogan')+'<span class="host-card-required" aria-hidden="true">*</span>'+'</b><p class="small muted">'+t('Shown in the team pool','Hiển thị team trong pool')+'</p></div></div><span class="badge" title="'+t('Default — cannot be removed','Mặc định — không thể xoá')+'">'+t('Default','Mặc định')+'</span></section>';
+  return '<section class="stack tight reg-step"><div class="titleline"><div><b class="eyebrow">'+t(step,'Bước '+(i+1))+'</b>'+(key==='extra'?' '+badge(t('Optional','Tuỳ chọn')):'')+'<h3>'+groupNames[i]+'</h3></div>'+badge(t(count+' '+(count===1?'question':'questions'),count+' câu hỏi'))+'</div><p class="muted">'+groupDescs[i]+(key==='members'?' '+btn('host-reg-profile-hint',t('See what hustly already collects','Xem hustly đã thu thập những gì'),'host-reg-profile-hint'):'')+'</p>'+
+   (key==='team'?pinned:'')+items+hostRegQuestionPicker(null,null,key)+'</section>';
  }).join('')+'</div>';
- const saveButton='<button type="button" id="host-reg-save" class="btn primary" data-a="host-reg-save" '+(!hostRegChanged(d)||!hostRegValid(d)?'disabled':'')+'>Save questions</button>';
- if(s.previewReg){
-  const banner=card('<div class="titleline"><span class="small muted">Click through the form as an applicant would. Nothing here is saved or sent.</span>'+btn('preview-close','Back to editing')+'</div>','host-preview-banner');
-  const preview=d.method==='external'?card('<h2>External registration</h2><p>'+esc(hostRegLink(d.external)||d.external)+'</p>'):registrationSteps(true,{...s.c,questions:d.questions});
-  return '<div class="reg-grid host-preview-grid"><div class="stack host-preview-workspace">'+banner+preview+'</div><aside class="stack">'+aside+'</aside></div>';
+ const saveButton='<button type="button" id="host-reg-save" class="btn primary" data-a="host-reg-save" '+(!hostRegChanged(d)||!hostRegValid(d)?'disabled':'')+'>'+t('Save questions','Lưu câu hỏi')+'</button>';
+ if(previewMode){
+  const banner=card('<div class="titleline"><span class="small muted">'+t('Click through the form as an applicant would. Nothing here is saved or sent.','Bấm qua từng bước như một thí sinh. Không có gì được lưu hay gửi đi.')+'</span>'+btn('preview-close',t('Back to editing','Quay lại chỉnh sửa'))+'</div>','host-preview-banner');
+  const preview=d.method==='external'?card('<h2>'+t('External registration','Đăng ký qua link ngoài')+'</h2><p>'+esc(hostRegLink(d.external)||d.external)+'</p>'):registrationSteps(true,{...s.c,questions:d.questions});
+  return '<div class="reg-grid host-preview-grid host-reg-parity"><div class="stack host-preview-workspace">'+banner+preview+'</div><aside class="host-reg-side">'+aside+'</aside></div>';
  }
- return '<div class="titleline host-reg-heading"><div><h2>Registration Method</h2><p class="muted">Pick a template on the right, or add questions to each step below — exactly what applicants will see.</p></div>'+btn('preview-open','Preview as applicant')+'</div><div class="reg-grid host-reg-workspace"><div class="stack">'+body+'<div class="actions">'+saveButton+'</div></div><aside class="stack">'+aside+'</aside></div>';
+ return '<div class="titleline host-reg-heading"><div><h2>'+t('Registration Method','Phương thức đăng ký')+'</h2><p class="muted">'+t('Pick a template on the right, or add questions to each step below — exactly what applicants will see.','Chọn mẫu bên phải, hoặc thêm câu hỏi vào từng nhóm bên dưới — đúng các bước thí sinh sẽ thấy.')+'</p></div>'+btn('preview-open',t('Preview as applicant','Xem như thí sinh'))+'</div><div class="reg-grid host-reg-workspace host-reg-parity"><div class="host-reg-main">'+body+'<div class="actions">'+saveButton+'</div></div><aside class="host-reg-side">'+aside+'</aside></div>';
 }
+
 function hostRegAction(a,v){
  if(!a.startsWith('host-reg-')||s.role!=='organizer'||s.page!=='host'||s.tab!=='registration')return false;
  if(s.previewReg)return true;
@@ -2282,7 +2332,7 @@ function hostRoundSetupInput(e){
 }
 function hostRoundSetup(){
  const p=hostWorkflowRound()||hostWorkflowRound('build'), c=hostWorkflowCfg(p), title=p.name;
- return '<form class="stack host-round-setup-form" id="round-setup-form"><h3>Rules &amp; submissions setup</h3><div class="titleline"><b>3 · Rules · '+esc(title)+'</b><small class="muted" id="host-round-count">'+String(c.roundInstructions||'').length+'/2000</small></div><fieldset class="host-round-applies"><legend>Applies to</legend><label><input type="radio" name="host-round-applies" checked> All teams</label></fieldset>'+
+ return '<form class="stack host-round-setup-form" id="round-setup-form"><div class="titleline"><h3>Rules &amp; submissions setup</h3>'+btn('round-workflow-setup','Collapse','host-workflow-setup')+'</div><div class="titleline"><b>3 · Rules · '+esc(title)+'</b><small class="muted" id="host-round-count">'+String(c.roundInstructions||'').length+'/2000</small></div><fieldset class="host-round-applies"><legend>Applies to</legend><label><input type="radio" name="host-round-applies" checked> All teams</label></fieldset>'+
  '<label class="stack tight"><span class="label">Submission guide</span><textarea id="roundInstructions" maxlength="2000" placeholder="E.g. Each team submits one entry before the deadline. Late entries are not scored. Criteria: idea 40%, feasibility 30%, presentation 30%...">'+esc(c.roundInstructions)+'</textarea></label>'+
  '<label class="stack tight"><span class="label">Guide file</span><input type="url" id="roundGuideURL" value="'+esc(c.roundGuideURL)+'" placeholder="Rules file link (https, optional)"></label>'+
  '<label class="stack tight"><span class="label">Rule items shown on the competition page — one per line</span><textarea id="roundRuleItems" maxlength="2000">'+esc(c.roundRuleItems)+'</textarea></label><p class="small muted">Participants see the saved version.</p><div class="row"><button type="button" id="host-round-discard" class="btn" data-a="round-setup-discard" disabled>Discard changes</button><button id="host-round-save" type="submit" class="btn primary" disabled>Save setup</button></div></form>';
@@ -2347,30 +2397,45 @@ function fbParticipantSubmit(form){
  (s.c.feedbackAnswers??=[]).push(...answers);
  toast('Feedback submitted.');render();
 }
+/* host-ops-parity-v5: organizer-only presentation; save and delivery handlers stay intact. */
+function hostFeedbackDefault(){
+ const d=fbDefault();
+ if(hostRegVI()){
+  ['Bạn đánh giá cuộc thi bao nhiêu điểm?','Phần nào hữu ích nhất với bạn?','BTC có thể cải thiện điều gì?'].forEach((text,i)=>{if(d.questions[i])d.questions[i].text=text;});
+  if(d.questions[1])d.questions[1].options='Training, Mentoring, Bootcamp, Chung kết';
+ }
+ return d;
+}
 function setupFeedbackView(){
- const d=s.c.feedbackSetup||fbDefault();
- const questions=d.questions.map((q,i)=>card('<div class="row setup-qrow"><b>'+(i+1)+'</b><input data-fb-field="'+i+'.text" aria-label="Enter a question…" placeholder="Enter a question…" maxlength="255" value="'+esc(q.text)+'"><select aria-label="Question type" data-fb-field="'+i+'.type">'+fbTypes.map(t=>setupOption(t,t,q.type===t)).join('')+'</select>'+btn('fb-remove:'+i,'×').replace(' data-a=',' aria-label="Remove question" data-a=')+'</div>'+
-  (q.type==='Scale 1–5'?'<div class="row">'+[1,2,3,4,5].map(n=>badge(String(n))).join('')+'</div>':fbChoice(q.type)?'<input aria-label="Options, separated by commas" data-fb-field="'+i+'.options" placeholder="Options, separated by commas" maxlength="600" value="'+esc(q.options)+'">':'<p class="muted small">Participants type their answer</p>'),'stack tight')).join('');
- return '<div class="stack setup-admin"><div class="titleline"><h2>Feedback</h2><button type="button" class="toggle" data-a="fb-toggle" role="switch" aria-label="Competition feedback" aria-checked="'+d.active+'"><i></i></button><span>'+ (d.active?'Collecting feedback':'Not collecting feedback')+'</span></div>'+
-  card('<div class="titleline"><h3>Questions</h3>'+badge(d.questions.length+' questions · about 2 min')+'</div>'+questions+btn('fb-add','+ Add question','ghost'),'stack')+
-  card('<b>Send via</b><p class="muted small">hustly notification + email — response rates are usually higher</p>'+setupChoices('fb-channel',[['hustly','Via hustly'],['both','Via hustly + Email']],d.channel)+
-  '<b>When to send</b><p class="muted small">Sent automatically after the final results are announced</p>'+setupChoices('fb-when',[['end','When the competition ends'],['now','Send now']],d.when)+
-  '<div class="titleline"><span class="muted">Send to '+(s.team.registered?s.team.size:0)+' participants</span>'+btn('fb-plan',d.when==='end'?'Schedule send':'Send now','primary',!d.active)+'</div>'+
-  (d.plan?'<p class="small muted">Feedback delivery recorded in this browser. No email was sent.</p>':''),'stack')+
-  card('<h3>Responses</h3>'+((s.c.feedbackAnswers||[]).length||s.feedback.length?[...(s.c.feedbackAnswers||[]).map(x=>'<p class="source" data-no-i18n><b>'+esc(x.question)+'</b><br>'+esc(x.answer)+'</p>'),...s.feedback.map(x=>'<p class="source" data-no-i18n>'+esc(x)+'</p>')].join(''):'<p class="muted">No feedback yet.</p>'))+'</div>';
+ const d=s.c.feedbackSetup||hostFeedbackDefault(), tr=hostRegT;
+ const title=tr('Competition feedback','Feedback cuộc thi'), active=tr('Collecting feedback','Đang thu feedback'), inactive=tr('Not collecting feedback','Không thu feedback');
+ const choiceLabels={'Scale 1–5':'Thang điểm 1–5','Multiple choice':'Trắc nghiệm','Checkboxes':'Chọn nhiều','Short answer':'Trả lời ngắn','Long answer':'Trả lời dài'};
+ const qLabel=tr('Enter a question…','Nhập câu hỏi…'),optionsLabel=tr('Options, separated by commas','Các lựa chọn, cách nhau bằng dấu phẩy');
+ const questions=d.questions.map((q,i)=>card('<div class="row setup-qrow"><b>'+(i+1)+'</b><input data-fb-field="'+i+'.text" aria-label="'+qLabel+'" placeholder="'+qLabel+'" maxlength="255" value="'+esc(q.text)+'"><select aria-label="'+tr('Question type','Loại câu hỏi')+'" data-fb-field="'+i+'.type">'+fbTypes.map(t=>setupOption(t,tr(t,choiceLabels[t]||t),q.type===t)).join('')+'</select>'+btn('fb-remove:'+i,'×').replace(' data-a=',' aria-label="'+tr('Remove question','Xoá câu hỏi')+'" data-a=')+'</div><div class="host-feedback-detail">'+
+  (q.type==='Scale 1–5'?'<div class="row">'+[1,2,3,4,5].map(n=>badge(String(n))).join('')+'</div>':fbChoice(q.type)?'<input aria-label="'+optionsLabel+'" data-fb-field="'+i+'.options" placeholder="'+optionsLabel+'" maxlength="600" value="'+esc(q.options)+'">':'<p class="muted small">'+tr('Participants type their answer','Thí sinh nhập câu trả lời')+'</p>')+'</div>','stack tight setup-question-card')).join('');
+ const responses=[...(s.c.feedbackAnswers||[]).map(x=>'<p class="source"><b>'+esc(x.question)+'</b><br>'+esc(x.answer)+'</p>'),...(s.feedback||[]).map(x=>'<p class="source">'+esc(x)+'</p>')].join('');
+ const channels=[['hustly',tr('Via hustly','Gửi qua Hustly')],['both',tr('Via hustly + Email','Gửi qua Hustly + Email')]];
+ const n=d.questions.length, people=s.team.registered?s.team.size:0;
+ return '<section class="host-ops setup-admin host-ops-feedback" data-no-i18n><div class="host-ops-head"><div><h2>'+title+'</h2><p>'+tr('Send a short form so participants can rate the competition. Only organizers see the results.','Gửi một form ngắn để thí sinh đánh giá cuộc thi. Kết quả chỉ BTC xem được.')+'</p></div><button type="button" class="host-feedback-switch" data-a="fb-toggle" role="switch" aria-label="'+title+'" aria-checked="'+d.active+'"><span class="host-feedback-switch-track" aria-hidden="true"><i></i></span><span>'+(d.active?active:inactive)+'</span></button></div>'+
+  card('<div class="titleline"><h3>'+tr('Questions','Câu hỏi')+'</h3><span class="host-ops-caption">'+tr(n+(n===1?' question':' questions')+' · about 2 min',n+' câu · khoảng 2 phút')+'</span></div>'+questions+btn('fb-add',tr('+ Add question','+ Thêm câu hỏi'),'host-ops-text'),'stack host-feedback-questions')+
+  card('<div class="host-feedback-delivery-row"><div><b>'+tr('Send via','Gửi qua')+'</b><p class="muted small">'+tr('hustly notification + email — response rates are usually higher','Thông báo Hustly + email — tỉ lệ phản hồi thường cao hơn')+'</p></div>'+setupChoices('fb-channel',channels,d.channel)+'</div>'+
+  '<div class="host-feedback-delivery-row"><div><b>'+tr('When to send','Thời điểm gửi')+'</b><p class="muted small">'+tr('Sent automatically after the final results are announced','Tự gửi sau khi công bố kết quả chung kết')+'</p></div>'+setupChoices('fb-when',[['end',tr('When the competition ends','Khi cuộc thi kết thúc')],['now',tr('Send now','Gửi ngay')]],d.when)+'</div>'+
+  '<div class="titleline"><span class="muted">'+tr('Send to '+people+' participants','Gửi tới '+people+' thí sinh')+'</span>'+btn('fb-plan',d.when==='end'?tr('Schedule send','Lên lịch gửi'):tr('Send now','Gửi ngay'),'primary',!d.active)+'</div>'+
+  (d.plan?'<p class="small muted">'+tr('Feedback delivery recorded in this browser. No email was sent.','Đã lưu lịch gửi góp ý trong trình duyệt này. Không gửi email.')+'</p>':''),'stack host-feedback-delivery')+
+  (responses?card('<h3>'+tr('Responses','Phản hồi')+'</h3>'+responses,'stack host-feedback-responses'):'')+'</section>';
 }
 function setupFeedbackChange(e){
  const key=e.target?.dataset?.fbField;
  if(!key||!fbHere())return;
  const [idx,k]=key.split('.');
- const d=s.c.feedbackSetup??=fbDefault(), q=d.questions[+idx];
+ const d=s.c.feedbackSetup??=hostFeedbackDefault(), q=d.questions[+idx];
  if(!q||!['text','type','options'].includes(k))return;
  if(k==='type'){if(!fbTypes.includes(e.target.value))return;q.type=e.target.value;render();}
  else{q[k]=String(e.target.value).slice(0,k==='text'?255:600);save();}
 }
 function setupFeedbackAction(a,v){
  if(!fbHere())return;
- const d=s.c.feedbackSetup??=fbDefault();
+ const d=s.c.feedbackSetup??=hostFeedbackDefault();
  if(a==='fb-toggle')d.active=!d.active;
  else if(a==='fb-add'&&d.questions.length<20)d.questions.push({text:'',type:'Short answer',options:''});
  else if(a==='fb-remove'&&/^\d+$/.test(v)&&d.questions[+v])d.questions.splice(+v,1);
@@ -2393,17 +2458,35 @@ function certFirstGroup(d,t=s.team){
 }
 function certReady(d){return Boolean(s.c.resultsPublishedAt&&certFirstGroup(d));}
 function setupCertificateView(){
- const d=s.c.certSetup||certDefault(), group=certFirstGroup(d);
- const templates=d.templates.map((t,i)=>card('<label class="btn setup-upload">+ Upload template (PNG/PDF)<input type="file" data-cert-field="'+i+'.file" accept="image/png,application/pdf,.png,.pdf"></label><input aria-label="Template name" data-cert-field="'+i+'.name" placeholder="Untitled" maxlength="100" value="'+esc(t.name)+'"><div class="titleline">'+(t.file?'<span class="small" data-no-i18n>'+esc(t.file.name)+'</span>':badge('Unused'))+btn('cert-remove:'+i,'Delete','danger')+'</div>','stack tight')).join('');
- const groups=d.groups.map((g,i)=>'<div class="row setup-qrow">'+btn('cert-up:'+i,'↑','',i===0).replace(' data-a=',' aria-label="Move up" data-a=')+btn('cert-down:'+i,'↓','',i===d.groups.length-1).replace(' data-a=',' aria-label="Move down" data-a=')+'<select aria-label="Group" data-cert-field="'+i+'.kind">'+certGroups().map(([k,label])=>setupOption(k,label,g.kind===k)).join('')+'</select><select aria-label="Certificate template" data-cert-field="'+i+'.template">'+setupOption('','Select template',!g.template)+d.templates.map(x=>setupOption(x.id,x.name||'Untitled',g.template===x.id)).join('')+'</select>'+btn('cert-group-remove:'+i,'×').replace(' data-a=',' aria-label="Remove group" data-a=')+'</div>').join('');
- return '<div class="stack setup-admin"><h2>Certificate</h2>'+
-  (d.guideHidden?'':card('<div class="titleline setup-guide-title"><b>Quick guide</b>'+btn('cert-guide-dismiss','×').replace(' data-a=',' aria-label="Dismiss guide" data-a=')+'</div><div class="setup-cert-steps">'+['Upload the templates','Check who gets which template','Choose how to send'].map((n,i)=>'<div>'+badge(String(i+1))+' <b>'+n+'</b></div>').join('')+'</div>','stack setup-guide'))+
-  (!s.c.resultsPublishedAt?card('<p>The competition hasn’t ended — you can prepare now; groups update from the final ranking.</p>'+((multiPhases()?phaseEntered(phaseFinal(),s.team):s.team.advanced)?'':'<p class="small muted">No final-round teams yet.</p>')+btn('cert-awards','Go to awards'),'stack setup-awards-banner'):'')+
-  card('<div class="titleline"><h3>1 · Certificate templates</h3>'+btn('cert-add','+ Add template')+'</div><div class="setup-certificate-templates">'+templates+'</div>','stack')+
-  card('<div class="titleline"><h3>2 · Who gets which template</h3>'+btn('cert-group-add','+ Add group')+'</div><p class="muted">Each participant gets 1 certificate from the first matching group, top down.</p>'+groups+btn('cert-review','See what each team gets'),'stack')+
-  card('<b>Send via</b>'+setupChoices('cert-channel',[['hustly','Via Hustly'],['both','Via Hustly + Email']],d.channel)+'<b>When</b>'+setupChoices('cert-when',[['now','Send now'],['schedule','Schedule']],d.when)+
-  (d.when==='schedule'?'<input type="datetime-local" aria-label="Schedule" data-cert-field="schedule" value="'+esc(d.at)+'">':'')+'<div class="titleline"><span class="muted">'+(!s.c.resultsPublishedAt?"Publish the final round’s results to send now":group?'1 eligible team':'No eligible teams with an uploaded template')+'</span>'+btn('cert-send','Send certificates','primary',!certReady(d))+'</div>'+
-  (d.plan?'<p class="small muted">Delivery recorded in this browser. No email or certificate was sent.</p>':''),'stack')+'</div>';
+ const d=s.c.certSetup||certDefault(), group=certFirstGroup(d),tr=hostRegT;
+ const hasFinal=!!(multiPhases()?phaseEntered(phaseFinal(),s.team):s.team.advanced);
+ const people=s.team.registered?Number(s.team.size)||0:0,total=+(!!people);
+ // Progress coverage describes mapping; actual sending still requires an uploaded file and published results.
+ const configured=g=>d.templates.some(t=>t.id===g.template);
+ const qualifies=g=>!!people&&(g.kind==='award'?!!s.team.awarded:g.kind==='final'?hasFinal:true);
+ const mapped=d.groups.find(g=>configured(g)&&qualifies(g));
+ const templates=d.templates.map((t,i)=>card('<label class="btn setup-upload">'+tr('+ Upload template (PNG/PDF)','+ Tải mẫu (PNG/PDF)')+'<input type="file" data-cert-field="'+i+'.file" aria-label="'+tr('Upload template (PNG/PDF)','Tải mẫu (PNG/PDF)')+'" accept="image/png,application/pdf,.png,.pdf"></label><input aria-label="'+tr('Template name','Tên mẫu')+'" data-cert-field="'+i+'.name" placeholder="'+tr('Untitled','Chưa đặt tên')+'" maxlength="100" value="'+esc(t.name)+'"><div class="titleline">'+(t.file?'<span class="small" data-no-i18n>'+esc(t.file.name)+'</span>':badge(tr('Unused','Chưa dùng')))+btn('cert-remove:'+i,tr('Delete','Xoá'),'host-ops-text host-cert-delete')+'</div>','stack tight')).join('');
+ const groupLabels=certGroups().map(([kind,label])=>[kind,kind==='all'?tr(label,'Tất cả thí sinh'):kind==='award'?tr(label,'Có giải bất kỳ'):tr(label,label.replace(/^Reached /,'Đã vào ').replace(/\(R(\d+)\)$/,'(V$1)'))]);
+ const groups=d.groups.map((g,i)=>{
+  const n=g===mapped?total:0, count=g===mapped?people:0;
+  return '<div class="host-cert-group"><div class="host-cert-reorder">'+btn('cert-up:'+i,'↑','host-ops-text',i===0).replace(' data-a=',' aria-label="'+tr('Move up','Lên trên')+'" data-a=')+btn('cert-down:'+i,'↓','host-ops-text',i===d.groups.length-1).replace(' data-a=',' aria-label="'+tr('Move down','Xuống dưới')+'" data-a=')+'</div><select aria-label="'+tr('Group','Nhóm')+'" data-cert-field="'+i+'.kind">'+groupLabels.map(([k,label])=>setupOption(k,label,g.kind===k)).join('')+'</select><span aria-hidden="true" class="host-cert-map-arrow">→</span><select aria-label="'+tr('Certificate template','Mẫu chứng nhận')+'" data-cert-field="'+i+'.template">'+setupOption('',tr('Select template','Chọn mẫu'),!configured(g))+d.templates.map(x=>setupOption(x.id,x.name||tr('Untitled','Chưa đặt tên'),g.template===x.id)).join('')+'</select><span class="host-ops-caption">'+tr(n+' teams · '+count+' participants',n+' đội · '+count+' thí sinh')+'</span>'+btn('cert-group-remove:'+i,'×','host-ops-text').replace(' data-a=',' aria-label="'+tr('Remove group','Xoá nhóm')+'" data-a=')+'</div>';
+ }).join('');
+ const steps=[
+  [tr('Upload the templates','Tải mẫu chứng nhận'),tr('Click an empty box in section 1 to upload a design. Names, awards and more are filled automatically.','Bấm vào ô trống ở mục 1 để tải file thiết kế. Tên, giải... sẽ được điền tự động.'),d.templates.length>0&&d.templates.every(t=>t.file),tr('A template has no file yet','Còn mẫu chưa tải file')],
+  [tr('Check who gets which template','Kiểm tra ai nhận mẫu nào'),tr('Participants are grouped by result. Choose a template for each group in section 2.','Thí sinh đã được chia nhóm sẵn theo kết quả. Bạn chỉ cần chọn mẫu cho từng nhóm ở mục 2.'),d.groups.length>0&&d.groups.every(configured),tr('Choose templates for the groups','Chưa chọn mẫu cho tất cả các nhóm')],
+  [tr('Choose how to send','Chọn cách gửi'),tr('Send via Hustly (add Email if you like), now or later, then click Send at the bottom.','Gửi qua Hustly (thêm Email nếu muốn), gửi ngay hoặc hẹn giờ, rồi bấm Gửi ở cuối trang.'),!!d.plan,tr('Not sent','Chưa gửi')]
+ ];
+ const done=tr('Done','Xong'), yes=tr('Delivery recorded for testing','Đã lưu thử lịch gửi');
+ return '<section class="host-ops setup-admin host-ops-certificate" data-no-i18n><div class="host-ops-head"><div><h2>'+tr('Prizes & certificates','Giải thưởng & chứng nhận')+'</h2><p>'+tr('Send certificates to participants after the competition — each person gets one, based on their result.','Gửi chứng nhận cho thí sinh sau cuộc thi — mỗi người nhận 1 bản theo thành tích.')+'</p></div></div>'+
+  (d.guideHidden?'':card('<div class="titleline setup-guide-title"><h3>'+tr('Send certificates in 3 steps','Gửi chứng nhận trong 3 bước')+'</h3>'+btn('cert-guide-dismiss',tr('Got it, hide this','Đã hiểu, ẩn đi'),'host-ops-text')+'</div><ol class="setup-cert-steps">'+steps.map(([n,copy,ok,status],i)=>'<li><span class="host-cert-number'+(ok?' done':'')+'" aria-hidden="true">'+(ok?'✓':String(i+1))+'</span><b>'+n+'</b><p>'+copy+'</p><span class="host-cert-step-state'+(ok?' done':'')+'">'+(ok?(i===2?yes:done):status)+'</span></li>').join('')+'</ol>','stack setup-guide'))+
+  (!s.c.resultsPublishedAt?card('<span aria-hidden="true">ⓘ</span><p>'+tr("The competition hasn't ended — you can prepare now; groups update from the final ranking.",'Cuộc thi chưa kết thúc — bạn có thể chuẩn bị trước, kết quả nhóm sẽ cập nhật theo bảng xếp hạng cuối.')+'</p>','setup-awards-banner host-cert-prep'):'')+
+  (!s.c.resultsPublishedAt&&!hasFinal?card('<span aria-hidden="true">ⓘ</span><p>'+tr('No team in the final yet — finish advancing teams in earlier rounds, then give awards in the final.','Chưa có đội vào chung kết — hoàn tất chọn đội đi tiếp ở các vòng trước, sau đó trao giải ở vòng chung kết.')+'</p>'+btn('cert-awards',tr('Go to awards','Đi tới trao giải')+' →','host-ops-text'),'setup-awards-banner host-cert-no-final'):'')+
+  card('<div class="titleline"><h3>'+tr('1 · Certificate templates','1 · Mẫu chứng nhận')+'</h3>'+btn('cert-add',tr('+ Add template','+ Thêm mẫu'),'host-ops-text')+'</div><div class="setup-certificate-templates">'+templates+'</div>','stack host-cert-templates')+
+  card('<div class="titleline host-cert-map-head"><div><h3>'+tr('2 · Who gets which template','2 · Ai nhận mẫu nào')+'</h3><p class="muted">'+tr('Each participant gets 1 certificate from the first matching group, top down.','Mỗi thí sinh nhận 1 chứng nhận theo nhóm khớp đầu tiên từ trên xuống.')+'</p></div>'+btn('cert-group-add',tr('+ Add group','+ Thêm nhóm'),'host-ops-text')+'</div>'+groups+
+  '<div class="titleline host-cert-map-foot"><span class="host-ops-caption">'+(mapped||!total?tr('All '+total+' teams get a certificate','Tất cả '+total+' đội đều có chứng nhận'):tr('1 team has no certificate','1 đội chưa có chứng nhận'))+'</span>'+btn('cert-review',tr('See what each team gets','Xem từng đội nhận gì'),'host-ops-text')+'</div>','stack host-cert-mapping')+
+  card('<div class="host-cert-delivery-row"><b>'+tr('Send via','Gửi qua')+'</b>'+setupChoices('cert-channel',[['hustly',tr('Via Hustly','Gửi qua Hustly')],['both',tr('Via Hustly + Email','Gửi qua Hustly + Email')]],d.channel)+'</div><div class="host-cert-delivery-row"><b>'+tr('When','Thời điểm')+'</b>'+setupChoices('cert-when',[['now',tr('Send now','Gửi ngay')],['schedule',tr('Schedule','Hẹn giờ')]],d.when)+'</div>'+
+  (d.when==='schedule'?'<input type="datetime-local" aria-label="'+tr('Schedule','Hẹn giờ')+'" data-cert-field="schedule" value="'+esc(d.at)+'">':'')+'<div class="titleline"><span class="muted">'+(!s.c.resultsPublishedAt?tr('Publish the final round’s results to send now','Cần công bố kết quả vòng cuối để gửi ngay'):group?tr('1 eligible team','1 đội đủ điều kiện'):tr('No eligible teams with an uploaded template','Không có đội đủ điều kiện với mẫu đã tải'))+'</span>'+btn('cert-send',tr('Send certificates','Gửi chứng nhận'),'primary',!certReady(d))+'</div>'+
+  (d.plan?'<p class="small muted">'+tr('Delivery recorded in this browser. No email or certificate was sent.','Đã lưu lịch gửi trong trình duyệt này. Không gửi email hay chứng nhận.')+'</p>':''),'stack host-ops-foot')+'</section>';
 }
 function setupCertificateChange(e){
  const el=e.target,key=el?.dataset?.certField;if(!key||!certHere())return;
@@ -2619,9 +2702,9 @@ function hostRoundWorkflowMarkup(q,segment){
  const p=hostWorkflowRound(q);if(!p)return segment;
  const c=s.c,t=s.team,conf=hostWorkflowCfg(p),meta=hostWorkflowMeta(q),next=hostWorkflowNext(p),last=!next, editing=hostWorkflowEditor===q,awards=hostWorkflowAwards===q,receipt=phaseReceipt(p);
  const ready=hostWorkflowStatus(p), open=!!conf.open&&ready==='In progress', isLegacy=!multiPhases(), band=(n,label,cls='')=>'<h3'+(cls?' class="'+cls+'"':'')+'><span>'+n+'</span> '+label+'</h3>';
- const setup = '<div class="titleline host-workflow-title"><div class="row"><h3>Round '+p.n+' · <span data-no-i18n>'+esc(p.name)+'</span></h3><small class="muted">'+esc(phaseSchedule(p))+'</small>'+badge(ready,ready==='In progress'?'good':ready==='Completed'?'':'warn')+'</div>'+btn('round-help','Round info','host-round-info')+'</div>'+
+ const setup = '<div class="titleline host-workflow-title"><div class="row"><h3>Round '+p.n+' · <span data-no-i18n>'+esc(p.name)+'</span></h3><small class="muted">'+esc(hostRosterRoundSchedule(p))+'</small>'+badge(ready,ready==='In progress'?'good':ready==='Completed'?'':'warn')+'</div>'+btn('round-help','Round info','host-round-info')+'</div>'+
  '<div class="titleline">'+segment+'<div class="row small muted">Entry ⓘ '+badge('Automatic')+badge('Needs review')+'<span>Coming soon</span></div></div>';
- const first=card(band(1,'Rules &amp; submissions')+'<div class="round-switch"><div><b>Accept submissions</b><p class="small muted">Participants see: '+(open?'rules and submissions':'rules only')+'</p></div><button type="button" class="toggle" data-a="round-workflow-toggle" role="switch" aria-label="Accept submissions" aria-checked="'+!!conf.open+'" '+(t.awarded?'disabled':'')+'><i></i></button></div><p class="small muted">'+(receipt?'1 submission':open?'No submissions yet':'No submissions · rules only')+'</p>'+btn('round-workflow-setup',editing?'Collapse':'Set up','host-workflow-setup',t.awarded),'round-box'+(editing?' focused':''));
+ const first=card(band(1,'Rules &amp; submissions')+'<div class="round-switch"><div><b>Accept submissions</b><p class="small muted">Participants see: '+(open?'rules and submissions':'rules only')+'</p></div><button type="button" class="toggle" data-a="round-workflow-toggle" role="switch" aria-label="Accept submissions" aria-checked="'+!!conf.open+'" '+(t.awarded?'disabled':'')+'><i></i></button></div><p class="small muted">'+(receipt?'1 submission':open?'No submissions yet':'No submissions · rules only')+'</p>'+btn('round-workflow-setup',editing?'Collapse':'Set up','host-workflow-setup',t.awarded).replace(' data-a=',' aria-expanded="'+editing+'" aria-controls="round-setup-form" data-a='),'round-box'+(editing?' focused':''));
  const entered=p.key==='reg'?t.registered:phaseEntered(p), advanced=next&&phaseEntered(next);
  
  const awardBox=last?card(band(2,'Awards')+'<p class="small muted">'+(t.awarded?'Published':awards?'Assign awards to teams in the list below.':t.awardPicked?'Team assigned':'No award given yet')+'</p><div class="row">'+btn('round-workflow-awards',awards?'Done':'Awards　→')+
@@ -2632,8 +2715,8 @@ function hostRoundWorkflowMarkup(q,segment){
  const at=last?c.resultsAt||'':meta.resultsAt||'';
  const finalAction=isLegacy?'results-publish':'phase-publish-open:'+p.key;
  const canPublish=isLegacy?hostCanPublish():phaseCanPublish(p);
- const result=card(band(3,'Publish results')+'<form class="stack tight" id="host-workflow-time"><label for="host-workflow-at"><b>Results time — set it so participants know</b></label><div class="row time-row"><input type="datetime-local" id="host-workflow-at" value="'+esc(at)+'" required '+(t.awarded?'disabled':'')+'><button id="host-workflow-save" type="submit" class="btn primary" disabled>Save</button></div></form>'+
- (last?'<p class="small muted">Send results &amp; certificates to participants</p>'+btn(finalAction,t.awarded?'Published':'Publish　→','primary',!canPublish):'')+(at?'':badge('No results time set','warn')),'round-box');
+ const result=card(band(3,'Publish results')+'<form class="stack tight" id="host-workflow-time"><label for="host-workflow-at"><b>Results time — set it so participants know</b></label><div class="row time-row"><input type="datetime-local" id="host-workflow-at" aria-label="Publish results" value="'+esc(at)+'" required '+(t.awarded?'disabled':'')+'><button id="host-workflow-save" type="submit" class="btn primary" disabled>Save</button></div></form>'+
+ (last?'<p class="small muted">Send results &amp; certificates to participants</p>'+btn(finalAction,t.awarded?'Published':'Publish　→','primary',!canPublish):'')+(at?'':btn('round-workflow-focus-time','No results time set','host-workflow-warning',t.awarded)),'round-box');
  const awardForm=awards&&last?hostAwardEditor(p,canPublish,finalAction):'';
  const proof=receipt&&!isLegacy?card('<div class="titleline"><b data-no-i18n>'+esc(receipt.file)+'</b>'+btn('phase-view-sub:'+p.key,'View submission')+'</div>'):'';
  return setup+'<div class="stage-grid workflow">'+first+awardBox+result+'</div>'+(editing?card(hostRoundSetup(),'host-workflow-editor'):'')+awardForm+proof;
@@ -2643,6 +2726,7 @@ function hostRoundWorkflowClick(a,v){
  const p=hostWorkflowRound();
  if(!p)return;
  const t=s.team,q=p.key,m=hostWorkflowMeta(q);
+ if(a==='round-workflow-focus-time'){$('#host-workflow-at')?.focus();return;}
  if(a==='round-workflow-awards'&&!hostWorkflowNext(p)){hostWorkflowAwards=hostWorkflowAwards===q?'':q;hostAwardPicker='';}
  else if(a==='round-workflow-setup'&&!t.awarded)hostWorkflowEditor=hostWorkflowEditor===q?'':q;
  else if(a==='round-workflow-toggle'&&!t.awarded)hostWorkflowSetRules(p,{open:!hostWorkflowCfg(p).open});
@@ -2672,9 +2756,19 @@ function hostWorkflowSaveTime(){
  toast('Results time saved.');render();
 }
 
+function hostRosterRoundSelector(q){
+ const rounds=[hostWorkflowRound('reg'),...(authoredPhases().length?authoredPhases():[hostWorkflowRound('build')])];
+ const rlabel=p=>p.n+' · <span data-no-i18n>'+esc(p.name)+'</span>';
+ const pill=(key,label)=>btn('hround:'+key,label,'host-roster-round-choice').replace(' data-a=',' aria-pressed="'+(q===key)+'" data-a=');
+ return '<div class="row round-segment host-roster-round-picker"><div class="row round-pills" role="group" aria-label="Competition rounds">'+pill('all','All')+rounds.map(p=>pill(p.key,q===p.key?rlabel(p):String(p.n))).join('')+'</div><details class="host-round-popover"><summary class="btn"><span>'+rounds.length+' rounds</span> <span aria-hidden="true">⌄</span></summary><div class="card stack tight">'+pill('all','All')+rounds.map(p=>pill(p.key,rlabel(p))).join('')+'</div></details></div>';
+}
+function hostRosterRoundSchedule(p){
+ const day=(date,time)=>date?date.slice(8,10)+'/'+date.slice(5,7)+' '+time:'';
+ return [day(p.start,p.startTime),day(p.end,p.endTime)].filter(Boolean).join(' – ')||'—';
+}
 function phaseHostView(){
  const q=s.hostRound||'all',p=phaseByKey(q);
- const segment='<div class="row round-segment">'+phasePills(p,'host')+'</div>';
+ const segment=hostRosterRoundSelector(q);
  return (typeof hostRosterMetrics==='function'?hostRosterMetrics(q):'')+card(hostRoundWorkflowMarkup(q,segment),'round-panel stack')+
  (typeof hostRosterView==='function'?hostRosterView(q):hostRoundPickToolbar()+(
  s.team.form&&(q==='all'||q==='reg'||phaseEntered(p))?card('<b data-no-i18n>'+esc(s.team.name)+'</b>'+hostRoundPickRowControl()):'<p class="muted">No members have joined yet.</p>'));
@@ -2781,21 +2875,29 @@ function hostRosterReceipt(q=s.hostRound||'all',t=s.team){
 function hostRosterMetrics(q,t=s.team){
  const scope=hostRosterScope(q,t), people=scope?t.size:0, teams=+scope, reg=+(scope&&t.registered);
  const counts=q==='all'?[[people,'participants'],[teams,'teams'],[reg,'teams registered'],[teams-reg,'teams not registered'],[scope&&!t.registered?people:0,'participants not registered']]
- :[[t.form?t.size:0,'participants in the competition'],[teams,'teams in round'],[people,'participants'],...(q==='reg'?[[+(scope&&t.advanced),'teams advanced']]:[])];
+ :[[t.form?t.size:0,'participants in the competition'],[teams,'teams in round'],[people,'participants'],...(q==='reg'?[[+(scope&&t.advanced),'teams advancing']]:[])];
  return '<div class="host-roster-counts" aria-label="Participants &amp; teams">'+counts.map(([n,label])=>'<div><strong>'+n+'</strong><span>'+label+'</span></div>').join('')+'</div>';
 }
-function hostRosterView(q){
- const t=s.team,eligible=hostRosterVisible(q,t), receipt=hostRosterReceipt(q,t), num=q==='reg'?1:q==='build'?2:phaseByKey(q)?.n, names=s.teamView==='names', hasScope=hostRosterScope(q,t);
- const form='<form class="search" id="participant-search" role="search"><input type="search" name="teamSearch" aria-label="Search participants..." placeholder="Search participants..." value="'+esc(s.teamSearch||'')+'"><button class="btn">Search</button></form>';
- const toggle=(action,label,on)=>btn(action,label,on?'primary':'').replace(' data-a=',' aria-pressed="'+on+'" data-a=');
- const status=q==='all'?'<div class="row round-pills" role="group" aria-label="Registration status">'+[['all','All'],['registered','Registered'],['pending','Not registered']].map(([a,n])=>toggle('team-filter:'+a,n,(s.statusFilter||'all')===a)).join('')+'</div>':'';
- const mode='<div class="row round-pills" role="group" aria-label="View">'+toggle('team-view:list','Full list',!names)+toggle('team-view:names','Team names only',names)+'</div>';
- const announcements=(s.notices||[]).length+announcementStoredRecords().filter(n=>Date.parse(n.sendAt)<=Date.now()).length;
+function hostRosterIcon(kind){
+ const paths={search:'M21 21l-4-4m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z',list:'M9 6H21M9 12H21M9 18H21M3 6h2M3 12h2M3 18h2',names:'M4 7h16M4 12h12M4 17h16',download:'M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5',notice:'M3 10v4h4l11 4V6L7 10H3Zm4 4 1 5h3',plus:'M12 4v16M4 12h16'};
+ return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[kind]+'"/></svg>';
+}
+function hostRosterResults(q){
+ const t=s.team,eligible=hostRosterVisible(q,t),receipt=hostRosterReceipt(q,t),num=q==='reg'?1:q==='build'?2:phaseByKey(q)?.n,names=s.teamView==='names',hasScope=hostRosterScope(q,t);
  const phaseButton=multiPhases()&&phaseByKey(q)?'phase-view-sub:'+q:'view-sub';
  const cardDetails='<div class="row host-roster-badges">'+badge(t.registered?'Registered':'Not registered',t.registered?'good host-roster-badge':'warn host-roster-badge')+(num>1?badge(receipt?'Submitted':'Not submitted',receipt?'good host-roster-badge':'warn host-roster-badge'):'')+'</div>';
- return '<section class="stack host-roster-list"><div class="stack tight"><h3 class="round-panel-label">'+(q==='all'?'All participants &amp; teams':'Participants &amp; teams · Round '+num)+'</h3><div class="host-filters">'+form+status+mode+btn('host-export','↓ Export data')+btn('htab:notices','♧ Posted '+announcements)+btn('announcement-new','＋ Post announcement','primary')+'</div></div>'+(typeof hostRoundPickToolbar==='function'?hostRoundPickToolbar():'')+
- '<p class="small muted" aria-live="polite">Showing '+(+eligible)+' groups · '+(eligible?t.size:0)+' participants</p>'+
- card(eligible?'<div class="titleline"><div>'+(typeof hostRoundPickRowControl==='function'?hostRoundPickRowControl():'')+'<b data-no-i18n>'+esc(t.name)+'</b>'+(names?'':'<p class="muted small">'+t.size+' participants</p>'+cardDetails)+'</div><div class="row">'+(names?'':btn('team-details','Team info'))+(!names&&receipt?btn(phaseButton,'Submission'):'')+'</div></div>':'<p class="quiet-center muted">'+(hasScope?'No participants or teams match your filters.':'No members have joined yet.')+'</p>','host-roster-card')+'</section>';
+ return '<p class="small muted" aria-live="polite">Showing '+(+eligible)+' groups · '+(eligible?t.size:0)+' participants</p>'+
+ card(eligible?'<div class="titleline"><div>'+(typeof hostRoundPickRowControl==='function'?hostRoundPickRowControl():'')+'<b data-no-i18n>'+esc(t.name)+'</b>'+(names?'':'<p class="muted small">'+t.size+' participants</p>'+cardDetails)+'</div><div class="row">'+(names?'':btn('team-details','Team info'))+(!names&&receipt?btn(phaseButton,'Submission'):'')+'</div></div>':'<p class="quiet-center muted">'+(hasScope?'No participants or teams match your filters.':'No members have joined yet.')+'</p>','host-roster-card');
+}
+function hostRosterView(q){
+ const num=q==='reg'?1:q==='build'?2:phaseByKey(q)?.n,names=s.teamView==='names';
+ const form='<form class="search" id="participant-search" role="search">'+hostRosterIcon('search')+'<input type="search" name="teamSearch" aria-label="Search participants..." placeholder="Search participants..." value="'+esc(s.teamSearch||'')+'"></form>';
+ const toggle=(action,label,on,icon)=>btn(action,icon?hostRosterIcon(icon):label,icon?'host-roster-icon':'host-roster-filter-choice').replace(' data-a=',' aria-pressed="'+on+'"'+(icon?' aria-label="'+label+'" title="'+label+'"':'')+' data-a=');
+ const status=q==='all'?'<div class="row round-pills host-roster-status" role="group" aria-label="Registration status">'+[['all','All'],['registered','Registered'],['pending','Not registered']].map(([a,n])=>toggle('team-filter:'+a,n,(s.statusFilter||'all')===a)).join('')+'</div>':'';
+ const mode='<div class="row round-pills host-roster-mode" role="group" aria-label="View">'+toggle('team-view:list','Full list',!names,'list')+toggle('team-view:names','Team names only',names,'names')+'</div>';
+ const announcements=(s.notices||[]).length+announcementStoredRecords().filter(n=>Date.parse(n.sendAt)<=Date.now()).length;
+ const action=(key,label,icon,cls='')=>btn(key,hostRosterIcon(icon)+'<span>'+label+'</span>','host-roster-action '+cls);
+ return '<section class="stack host-roster-list"><div class="stack tight"><h3 class="round-panel-label">'+(q==='all'?'All participants &amp; teams':'Participants &amp; teams · Round '+num)+'</h3><div class="host-filters">'+form+status+mode+action('host-export','Export data','download')+action('htab:notices','Posted '+announcements,'notice')+action('announcement-new','Post announcement','plus','host-roster-post')+'</div></div>'+(typeof hostRoundPickToolbar==='function'?hostRoundPickToolbar():'')+'<div class="stack tight" id="host-roster-results">'+hostRosterResults(q)+'</div></section>';
 }
 
 /* Organizer dashboard reference: overview remains read-only and links to existing tools. */
@@ -2810,7 +2912,7 @@ function hostShellIcon(key){
  return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+hostShellIconPaths[key]+'"/></svg>';
 }
 function hostTopMarkup(){
- const c=s.c,info=activityEventInfo(c),count=s.team.form?s.team.size:0,cover=c.banner||(eventHasCover(c)?'prototype-cover.svg':'');
+ const c=s.c,info=activityEventInfo(c),count=s.team.form?s.team.size:0,cover=c.banner||(eventHasCover(c)?'hack-hustly-cover.png':'');
  const registrationSummary=info.status==='Upcoming'?'Applications not yet open':info.status==='Open'?'Registration open':'Registration closed';
  return '<div class="host-top"><div class="row host-top-id"><button type="button" class="btn backhost host-square" aria-label="Back" data-a="go:activities">'+hostShellIcon('back')+'</button><span class="host-thumb" aria-hidden="true">'+(cover?'<img src="'+esc(cover)+'" alt="">':'')+'</span><div><div class="host-top-title"><b data-no-i18n>'+esc(c.title)+'</b>'+homeStatusBadge(info)+'</div><p class="small muted"><span>'+registrationSummary+'</span> · <span>'+count+' participants</span></p></div></div><div class="row host-top-actions"><button type="button" class="head-icon host-square" data-a="home-language" aria-label="Change language / Đổi ngôn ngữ">EN</button>'+themeButton('head-icon host-square')+'<button type="button" class="btn host-square host-refresh" data-a="host-refresh" aria-label="Refresh">'+hostShellIcon('refresh')+'</button>'+btn('go:event',hostShellIcon('external')+'<span>Event page</span>','host-event-page')+btn('share-host',hostShellIcon('share')+'<span>Share</span>','share-host')+'</div></div>';
 }
@@ -2831,9 +2933,11 @@ function hostOverviewRoundStatus(r,now=Date.now()){
 function hostOverviewTeamDialog(){
  const c=s.c,t=s.team,rounds=hostOverviewRounds(c),exists=!!t.form,started=!!t.registered;
  const selected=s.hostMatrixStatus||'all',query=s.hostMatrixQuery||'',stopped=!!(t.withdrawn||t.disqualified),hasRow=exists&&(selected==='all'||selected==='active'&&!stopped||selected==='stopped'&&stopped)&&String(t.name||'').toLowerCase().includes(query.trim().toLowerCase());
- const active=rounds.filter(r=>r.key==='reg'||phaseEntered(r,t)).at(-1),nav=rounds.map(r=>'<th scope="col">'+btn('hround:'+r.key,'<span>R'+r.n+'</span> <b '+(r.key==='reg'?'':'data-no-i18n')+'>'+esc(r.name)+'</b> <small>'+((r.key==='reg'?exists:phaseEntered(r,t))?'1':'—')+'</small>','host-matrix-round')+'</th>').join('');
- const row=hasRow?'<tr><th scope="row"><strong data-no-i18n>'+esc(t.name)+'</strong> · '+t.size+' <span>participants</span></th>'+rounds.map(r=>{const entered=r.key==='reg'?exists:phaseEntered(r,t),isLast=active?.key===r.key,status=!entered?'—':!isLast?'Advanced':stopped?'Stopped here':r.key==='reg'&&!started?'Not registered':'In competition';return '<td><span class="host-matrix-status '+(entered&&!stopped?'good':'')+'">'+status+'</span></td>';}).join('')+'<td>'+(t.awarded?'Published':'—')+'</td></tr>':'<tr><td colspan="'+(rounds.length+2)+'" class="host-matrix-empty">'+(exists?'No matching teams.':'No data yet')+'</td></tr>';
- return '<div class="modalback"><section class="card modal host-matrix" role="dialog" aria-modal="true" aria-labelledby="host-matrix-title"><div class="titleline"><div><h2 id="host-matrix-title">Team overview</h2><p class="small muted"><span>'+(+exists)+' teams</span> · <span>'+(exists?t.size:0)+' participants</span></p></div><button type="button" data-a="close-dialog" class="btn" aria-label="Close">×</button></div><div class="host-matrix-controls"><div class="row" role="group" aria-label="Team status">'+[['all','All',+exists],['active','Still competing',+(exists&&!stopped)],['stopped','Stopped',+(exists&&stopped)]].map(([k,l,n])=>'<button type="button" class="btn '+(selected===k?'primary':'')+'" data-a="host-matrix-filter:'+k+'" aria-pressed="'+(selected===k)+'"><span>'+l+'</span> · '+n+'</button>').join('')+'</div><form id="host-matrix-search" class="row"><input type="search" id="hostMatrixQuery" aria-label="Search teams or participants..." placeholder="Search teams or participants..." value="'+esc(query)+'"><button type="submit" class="btn">Search</button></form></div><p class="host-matrix-legend small"><span>Advanced</span><span>In competition</span><span>Stopped here</span></p><div class="host-matrix-table"><table><thead><tr><th scope="col">Teams · participants</th>'+nav+'<th scope="col">Results</th></tr></thead><tbody>'+row+'</tbody></table></div></section></div>';
+ const active=rounds.filter(r=>r.key==='reg'||phaseEntered(r,t)).at(-1),nav=rounds.map(r=>'<th scope="col">'+btn('hround:'+r.key,'<span>V'+r.n+'</span> <b '+(r.key==='reg'?'':'data-no-i18n')+'>'+esc(r.name)+'</b> <small>'+((r.key==='reg'?exists:phaseEntered(r,t))?'1':'—')+'</small>','host-matrix-round')+'</th>').join('');
+ const progressRound=rounds.findLast(r=>hostOverviewRoundStatus(r)==='Ongoing')||active||rounds[0];
+ const currentCount=progressRound.key==='reg'?+exists:+phaseEntered(progressRound,t);
+ const row=hasRow?'<tr><th scope="row"><strong data-no-i18n>'+esc(t.name)+'</strong> · '+t.size+' <span>participants</span></th>'+rounds.map(r=>{const entered=r.key==='reg'?exists:phaseEntered(r,t),isLast=active?.key===r.key,status=!entered?'—':!isLast?'Passed round':stopped?'Stopped at this round':r.key==='reg'&&!started?'Not registered':'Competing';return '<td><span class="host-matrix-status '+(entered&&!stopped?'good':'')+'">'+status+'</span></td>';}).join('')+'<td>'+(t.awarded?'Published':'—')+'</td></tr>':'<tr><td colspan="'+(rounds.length+2)+'" class="host-matrix-empty">'+(exists?'No matching teams.':'No data yet')+'</td></tr>';
+ return '<div class="modalback"><section class="card modal host-matrix" role="dialog" aria-modal="true" aria-labelledby="host-matrix-title"><div class="titleline"><div><h2 id="host-matrix-title">Team overview</h2><p class="small muted"><span>'+(+exists)+' teams</span> · <span>'+(exists?t.size:0)+' participants</span> · <span>now in Round</span> '+progressRound.n+' (<span '+(progressRound.key==='reg'?'':'data-no-i18n')+'>'+esc(progressRound.name)+'</span>) <span>with</span> <span>'+currentCount+' teams</span></p></div><button type="button" data-a="close-dialog" class="btn" aria-label="Close">×</button></div><div class="host-matrix-controls"><div class="row" role="group" aria-label="Team status">'+[['all','All',+exists],['active','Competing',+(exists&&!stopped)],['stopped','Out',+(exists&&stopped)]].map(([k,l,n])=>'<button type="button" class="btn '+(selected===k?'primary':'')+'" data-a="host-matrix-filter:'+k+'" aria-pressed="'+(selected===k)+'"><span>'+l+'</span><span class="host-matrix-filter-count">'+n+'</span>'+'</button>').join('')+'</div><form id="host-matrix-search" class="row"><input type="search" id="hostMatrixQuery" aria-label="Search teams or participants..." placeholder="Search teams or participants..." value="'+esc(query)+'"><button type="submit" class="btn host-matrix-submit">Search</button></form></div><p class="host-matrix-legend small"><span>Passed round</span><span>Competing</span><span>Stopped at this round</span></p><div class="host-matrix-table"><table><thead><tr><th scope="col">Team · participants</th>'+nav+'<th scope="col">Result</th></tr></thead><tbody>'+row+'</tbody></table></div></section></div>';
 }
 function hostOverviewMarkup(c,t,now=Date.now()){
  const d=c.details||{},status=activityEventInfo(c).status,rounds=hostOverviewRounds(c),opened=creatorDateMoment(d.createAppStart,d.createAppStartTime),deadline=creatorDateMoment(d.createAppEnd,d.createAppEndTime);
@@ -2842,25 +2946,33 @@ function hostOverviewMarkup(c,t,now=Date.now()){
  const people=t.form?t.size:0,total=+t.form,registered=+(t.form&&t.registered),unregistered=total-registered,filled=+(t.form&&t.size>=c.min),openPeople=filled?0:people,percentage=filled&&people?'100%':'0%';
  const viewValue=Number.isSafeInteger(c.pageViews)&&c.pageViews>=0?c.pageViews:null;
  const views=viewValue===null?'—':new Intl.NumberFormat(window.hustlyLanguage?.locale==='vi'?'vi-VN':'en-US').format(viewValue);
- const activeRound=rounds.findLast(r=>hostOverviewRoundStatus(r,now)==='Ongoing');
+ const roundState=r=>{
+  const timed=hostOverviewRoundStatus(r,now);
+  if(timed||r.key!=='reg')return timed;
+  if(c.publicReference&&c.title==='HACK@HUSTLY'&&c.reg===false&&status==='Ongoing')return 'Completed';
+  return status==='Open'?'Ongoing':status==='Upcoming'?'Upcoming':status==='Completed'?'Completed':'';
+ };
+ const activeRound=rounds.findLast(r=>roundState(r)==='Ongoing');
+ const registrationState=roundState(rounds[0]);
  const timingLabel=status==='Open'||status==='Upcoming'?'Registration':(activeRound?.name||(status==='Completed'?'Completed':'Competition timeline'));
  const dataLine=(start,end)=>{const range=hostOverviewDateRange(start,end);if(!range)return 'Dates TBD';const span=(Date.parse(end)-Date.parse(start));return range+(Number.isFinite(span)&&span>=0?' · <span>'+Math.max(1,Math.ceil(span/86400000))+' days</span>':'');};
  const metrics=[['Total participants',people,registrationDays===null?'':registrationDays+' days'],['Teams filled',filled,'/ '+total+' teams'],['Teams not filled',total-filled,'/ '+total+' teams'],['Remaining',remaining??'—','days'],['Event page views',views,viewValue>0?'CVR '+Math.round(people*100/viewValue)+'%':'']];
- const cards=[{key:'all',name:'Registration',date:dataLine(d.createAppStart,d.createAppEnd),count:people+' participants',isActive:status==='Open'||status==='Upcoming'},...rounds.map(r=>({key:r.key,name:r.name,date:dataLine(r.start,r.end),count:((r.key==='reg'?total:+phaseEntered(r,t)))+' teams',receipt:(r.key==='reg'?registered:+!!phaseReceipt(r,t))+'/'+(r.key==='reg'?total:+phaseEntered(r,t))+' teams submitted',isActive:r===activeRound}))];
+ const cards=[{key:'all',name:'Registration',date:dataLine(d.createAppStart,d.createAppEnd),count:people+' participants',state:registrationState,isActive:false},...rounds.map(r=>({key:r.key,name:r.name,date:dataLine(r.start,r.end),count:((r.key==='reg'?total:+phaseEntered(r,t)))+' teams',receipt:(r.key==='reg'?registered:+!!phaseReceipt(r,t))+'/'+(r.key==='reg'?total:+phaseEntered(r,t))+' teams submitted',state:roundState(r),isActive:r===activeRound}))];
  const action=(a,label,cls='')=>btn(a,label,cls);
- const roundCard=({key,name,date,count,receipt,isActive})=>'<button type="button" class="host-stage-card'+(isActive?' is-current':'')+'" data-a="hround:'+key+'"><strong '+(key==='all'||key==='reg'?'':'data-no-i18n')+'>'+esc(name)+'</strong><small class="host-stage-date">'+date+'</small><span class="host-stage-count"><span>'+count+'</span>'+(receipt?'<span>'+receipt+'</span>':'')+'</span></button>';
+ const started=state=>state==='Ongoing'||state==='Completed';
+ const roundCard=({key,name,date,count,receipt,state,isActive})=>'<button type="button" class="host-stage-card'+(isActive?' is-current':'')+(state==='Completed'?' is-complete':'')+'" data-a="hround:'+key+'"'+(isActive?' aria-current="step"':'')+'><span class="host-stage-top"><strong '+(key==='all'||key==='reg'?'':'data-no-i18n')+'>'+esc(name)+'</strong>'+(state?'<span class="host-stage-state">'+state+'</span>':'')+'</span><small class="host-stage-date">'+date+'</small><span class="host-stage-count"><span>'+count+'</span>'+(receipt?'<span>'+receipt+'</span>':'')+'</span></button>';
  const stageCount=cards.length;
- const stages='<div class="host-stages"><div class="host-stage-inner" style="--host-stage-count:'+stageCount+'"><div class="host-stage-track" aria-hidden="true">'+cards.map(({isActive})=>'<i'+(isActive?' class="is-current"':'')+'></i>').join('')+'</div><div class="host-stage-cards">'+cards.map(roundCard).join('')+'</div></div></div>';
+ const stages='<div class="host-stages"><div class="host-stage-inner" style="--host-stage-count:'+stageCount+'"><div class="host-stage-track" aria-hidden="true">'+cards.map(({state})=>'<i'+(started(state)?' class="is-started"':'')+'></i>').join('')+'</div><div class="host-stage-cards">'+cards.map(roundCard).join('')+'</div></div></div>';
  const empty=()=>'<p class="host-overview-empty muted">No data yet</p>';
- const block=(name,body,subtitle='')=>card('<h3>'+name+'</h3>'+(subtitle?'<p class="small muted">'+subtitle+'</p>':'')+body,'host-overview-card');
+ const block=(name,body,subtitle='',variant='')=>card('<div class="host-overview-card-head"><h3>'+name+'</h3>'+(subtitle?'<p class="small muted">'+subtitle+'</p>':'')+'</div>'+body,'host-overview-card'+(variant?' is-'+variant:''));
  const metricCards='<div class="hostmetrics host-overview-metrics">'+metrics.map(([name,v,hint])=>card('<h3>'+name+'</h3><strong>'+v+'</strong>'+(hint?'<p class="small muted">'+hint+'</p>':''))).join('')+'</div>';
- return '<section class="host-timeline stack"><div class="titleline"><div class="row"><b>Competition timeline</b>'+badge(esc(timingLabel),status==='Open'?'good':'')+(viewValue===null?'':'<small class="muted">'+views+' page views</small>')+'</div><div class="row">'+action('host-matrix-open','Team overview')+action('host-overview-details','View details →','host-overview-detail')+'</div></div>'+stages+'</section>'+metricCards+
- block('Compared to similar competitions','<p class="host-overview-empty muted">Not enough data to compare yet</p>',esc(d.createSubcategory||d.createCategory||''))+
- block('Participants per day',empty(),registrationDays===null?'':registrationDays+' <span>open days</span> · <span>'+people+' participants</span>')+
- '<div class="host-analytics-pair">'+block('Team matching','<p class="host-stat-summary"><b>'+percentage+'</b> <span>in filled teams</span></p><div class="host-matching-kpis">'+[['In filled teams',filled?people:0],['In unfilled teams',openPeople],['One-person teams',+(t.form&&t.size===1)],['Average time to form a team','—']].map(([k,v])=>'<div><p class="small muted">'+k+'</p><strong>'+v+'</strong></div>').join('')+'</div>')+
- block('Team status','<p class="host-stat-summary"><b>'+percentage+'</b> <span>full</span></p><div class="host-team-bar" style="--filled:'+percentage+'"></div><div class="host-stats-key"><span><i></i> <span>Filled</span> <b>'+filled+'</b></span><span><i></i> <span>Not filled</span> <b>'+(total-filled)+'</b></span></div>')+'</div>'+
- block('By university',empty())+'<div class="host-analytics-pair">'+block('Birth year',empty())+block('Field of study',empty())+'</div>'+
- '<section class="host-demographics"><h3>Demographics</h3><div class="host-analytics-pair">'+block('City',empty())+block('Gender',empty())+'</div></section>';
+ return '<section class="host-timeline stack"><div class="titleline"><div class="row"><b>Competition timeline</b><span class="host-timing-label'+(activeRound?' is-current':'')+'">'+esc(timingLabel)+'</span></div><div class="row">'+(viewValue===null?'':'<small class="host-overview-views">'+views+' page views</small>')+action('host-matrix-open','Team overview')+action('host-overview-details','View details →','host-overview-detail')+'</div></div>'+stages+'</section>'+metricCards+
+ block('Compared to similar competitions','<p class="host-overview-empty muted">Not enough data to compare yet</p>',esc(d.createSubcategory||d.createCategory||''),'comparison')+
+ block('Participants per day',empty(),registrationDays===null?'':registrationDays+' <span>open days</span> · <span>'+people+' participants</span>','participants')+
+ '<div class="host-analytics-pair">'+block('Team matching','<p class="host-stat-summary"><b>'+percentage+'</b> <span>in filled teams</span></p><div class="host-matching-kpis">'+[['In filled teams',filled?people:0],['In unfilled teams',openPeople],['One-person teams',+(t.form&&t.size===1)],['Average time to form a team','—']].map(([k,v])=>'<div><p class="small muted">'+k+'</p><strong>'+v+'</strong></div>').join('')+'</div>','','matching')+
+ block('Team status','<p class="host-stat-summary"><b>'+percentage+'</b> <span>full</span></p><div class="host-team-bar" style="--filled:'+percentage+'"></div><div class="host-stats-key"><span><i></i> <span>Filled</span> <b>'+filled+'</b></span><span><i></i> <span>Not filled</span> <b>'+(total-filled)+'</b></span></div>','','team-status')+'</div>'+
+ block('By university',empty(),'','university')+'<div class="host-overview-profile">'+block('Birth year',empty(),'','profile')+block('Field of study',empty(),'','profile')+
+ card('<h3>Demographics</h3><div class="host-overview-demographics"><section><h4>City</h4>'+empty()+'</section><section><h4>Gender</h4>'+empty()+'</section></div>','host-overview-card is-demographics')+'</div>';
 }
 function hostShareMarkup(){
  const entries=s.c.localOrganizerInvites||[];
@@ -2936,6 +3048,7 @@ function hostInfoValidation(v){
  const inverted=(a,b,at,bt)=>!!(a&&b&&a+'T'+(at||'23:59')>b+'T'+(bt||'23:59'));
  if(p==='basic'&&(!v.title.trim()||!v.org.trim()||!v.desc.trim()))return 'Complete the required fields.';
  if(p==='team'&&!createPreviewSizeValid(v.min,v.max))return teamSizeInRange(v.min)&&teamSizeInRange(v.max)?'Minimum team size cannot exceed maximum team size.':'Team size must be a whole number from 1 to 10.';
+ if(registrationWindowInvalid(d))return registrationWindowError;
  if(inverted(d.createDateStart,d.createDateEnd,d.createDateStartTime,d.createDateEndTime)||inverted(d.createAppStart,d.createAppEnd,d.createAppStartTime,d.createAppEndTime)||v.rounds.some((r,i)=>inverted(r['cRoundStart'+i],r['cRoundEnd'+i],r['cRoundStart'+i+'Time'],r['cRoundEnd'+i+'Time'])))return 'End date must be on or after the start date.';
  if([d.createBooklet,d.createFB,d.createIG,d.createSite,...v.contacts.map(c=>c.social)].some(url=>url&&!hostRegLink(url)))return 'Enter a valid HTTP or HTTPS registration URL.';
  if(v.contacts.some(x=>(x.name||x.role||x.social||x.avatar)&&(!String(x.name||'').trim()||!x.social)))return 'A name and a social link are required for each organizer.';
@@ -2946,7 +3059,7 @@ function hostInfoSave(){
  if(f?.reportValidity&&!f.reportValidity())return false;
  const v=hostInfoRead();
  if($$('#host-info-form [data-create-date-text]').some(e=>e.value.trim()&&!creatorDateISO(e.value))){toast(creatorDateMessage);return false;}
- const message=hostInfoValidation(v);if(message){toast(message);return false;}
+ const message=hostInfoValidation(v);if(message){if(message===registrationWindowError)creatorShowRegistrationWindowError(v.details,true);toast(message);return false;}
  if(!hostInfoChanged())return false;
  const published=s.c;
  const merged=fixtureMerge(hostInfoBaseline,v,hostInfoData(published));
@@ -2965,28 +3078,33 @@ function hostInfoSubcategories(d){
  const values=[...new Set([...native,...selected])];
  return '<div class="creator-subcategory">'+createSelect('createSubcategory','Sub-category *',d.createSubcategory||selected[0],[['','Select sub-categories'],...values.map(x=>[x,x])])+'</div>';
 }
+function hostInfoChoice(id,heading,choices,selected,kind){
+ return '<fieldset class="creator-choice host-info-choice-group"><legend class="label">'+esc(heading)+'</legend><div class="row">'+choices.map(([stored,label],i)=>'<label class="choice"><input type="'+kind+'" name="'+id+'" id="'+id+i+'" value="'+esc(stored)+'"'+(selected?.includes(stored)?' checked':'')+'><span>'+esc(label)+'</span></label>').join('')+'</div></fieldset>';
+}
 function hostCompetitionInfo(){
  const v=hostInfoDraft(),d=v.details,pane=hostInfoPane();
- const subnav='<div class="row host-info-tabs">'+hostInfoPanes.map(([k,n])=>btn('host-info:'+k,n,pane===k?'primary':'')).join('')+'</div>';
+ const subnav='<nav class="row host-info-tabs" aria-label="Competition information sections">'+hostInfoPanes.map(([k,n])=>'<button type="button" class="btn host-info-tab" data-a="host-info:'+k+'" aria-pressed="'+(pane===k)+'"'+(pane===k?' aria-current="page"':'')+'>'+n+'</button>').join('')+'</nav>';
  const add=(group,label)=>btn('host-info-add:'+group,label,'host-info-add');
  const del=(group,i)=>'<button type="button" class="btn icon host-info-delete" aria-label="Delete" data-a="host-info-drop:'+group+'.'+i+'"'+(group==='rounds'&&hostInfoRoundsLocked()?' disabled':'')+'>×</button>';
  const fieldDate=(rows,val)=>createDatePair(rows,val);
  const link=(id,label,placeholder)=>createText(id,label,d[id],{type:'url',placeholder});
- const title='<div class="host-info-heading"><h2>Competition info</h2><p class="muted">Edit the competition’s general info and its rounds here.</p></div>';
+ const title='<div class="host-info-heading"><h2>Competition info</h2><p class="muted">Edit the competition\'s general info and its rounds (description, dates) here.</p></div>';
  let inner='';
  if(pane==='basic'){
   const cat=[...new Set([...createCategoryIDs(d.createCategory),d.createCategory].filter(Boolean))],kind=[...new Set([...catalog,d.createType].filter(Boolean))];
   inner=createText('hostCompTitle','Competition Title',v.title,{max:255,required:true,placeholder:'e.g., Bản Linh Marketer 11'})+createText('hostCompOrg','Organization',v.org,{max:255,required:true,placeholder:'e.g., National Economics University'})+
    createText('hostCompDesc','Description',v.desc,{type:'textarea',max:5000,required:true,placeholder:'Describe your competition...'})+
    '<div class="stack tight"><b class="label">Banner Image</b><div class="host-info-gallery">'+v.banners.map((src,i)=>'<div class="host-info-cover"><img alt="" src="'+esc(src)+'">'+del('banners',i)+'</div>').join('')+
-   (v.banners.length<5?'<label class="host-info-gallery-add banner-placeholder" for="hostInfoCover">▧<br><span>Upload image</span><input type="file" id="hostInfoCover" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></label>':'')+'</div><p class="small muted">Up to 5 images. The first is the main image.</p></div>'+
+   (v.banners.length<5?'<label class="host-info-gallery-add banner-placeholder" for="hostInfoCover">▧<br><span>Upload image</span><input type="file" id="hostInfoCover" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></label>':'')+'</div><p class="small muted">Up to 5 images. The first one is the main image.</p></div>'+
    '<div class="form-grid creator-category-grid">'+createSelect('createCategory','Competition Category *',d.createCategory,[['','Select category'],...cat.map(k=>[k,k])])+hostInfoSubcategories(d)+createSelect('createType','Competition Type *',d.createType,[['','Select competition type'],...kind.map(k=>[k,k])])+'</div>'+
    createLocationField(d.createLocation)+fieldDate([['createDateStart','Start Date *'],['createDateEnd','End Date *'],['createAppStart','Application Start Date *'],['createAppEnd','Application Deadline *']],d)+
    link('createBooklet','Booklet URL (optional)','https://')+'<div class="stack tight"><b class="label">Social Media</b>'+link('createFB','Facebook URL','https://facebook.com/')+link('createIG','Instagram URL','https://instagram.com/')+link('createSite','Website URL','https://')+'<p class="small muted">At least 1/3 social media is required.</p></div>';
  }else if(pane==='team'){
-  inner='<h3>Team Settings</h3><div class="form-grid">'+field('settingMin','Minimum team size',v.min,teamSettingsInput)+field('settingMax','Maximum team size',v.max,teamSettingsInput)+'</div>'+
-  createChoice('createHost','Host Type (1 only)',['Student Organization / University','Company / Corporate / NGO'],[d.createHost],'radio')+
-  createChoice('createAudience','Open To',['High School Student','University Student','Professional'],d.audience||['createAudience0','createAudience1','createAudience2'].flatMap((x,i)=>d[x]?[['High School Student','University Student','Professional'][i]]:[]),'checkbox')+ '<div class="row">'+btn('reg-toggle',s.c.reg?'Close registration':'Open registration')+'</div>';
+  const audiences=['High School Student','University Student','Professional'];
+  const selected=d.audience||['createAudience0','createAudience1','createAudience2'].flatMap((x,i)=>d[x]?[audiences[i]]:[]);
+  inner='<h3>Team Settings</h3><div class="form-grid">'+field('settingMin','Min Team Size',v.min,teamSettingsInput)+field('settingMax','Max Team Size',v.max,teamSettingsInput)+'</div>'+
+  hostInfoChoice('createHost','Host Type',[['Student Organization / University','Student Org'],['Company / Corporate / NGO','Company']],[d.createHost],'radio')+
+  hostInfoChoice('createAudience','Open To',audiences.map(x=>[x,x]),selected,'checkbox')+ '<div class="row">'+btn('reg-toggle',s.c.reg?'Close registration':'Open registration')+'</div>';
  }else if(pane==='rounds'){
   const locked=hostInfoRoundsLocked();
   inner='<h3>Rounds</h3>'+v.rounds.map((r,i)=>card('<div class="titleline"><b class="row"><span class="btn icon host-info-grip" tabindex="0" role="button" aria-label="Drag to reorder round" aria-disabled="'+locked+'" '+(locked?'':'draggable="true"')+' data-host-round-drag="'+i+'">⠿</span><span>'+esc('Round '+(i+1))+'</span></b><div class="row">'+
@@ -2998,7 +3116,7 @@ function hostCompetitionInfo(){
    '<h3>Organizers</h3><p class="small muted">Add people behind the competition</p>'+v.contacts.map((x,i)=>'<section class="card stack creator-contact-card"><div class="titleline"><b>Contact <span data-no-i18n>'+String(i+1)+'</span></b>'+del('contacts',i)+'</div><div class="create-contact"><div class="creator-contact-photo"><label class="label" for="hostInfoAvatar'+i+'">Avatar</label><label class="avatar creator-avatar" for="hostInfoAvatar'+i+'">'+(x.avatar?'<img src="'+esc(x.avatar)+'" alt="">':creatorPreviewIcon('camera',19))+'<input type="file" id="hostInfoAvatar'+i+'" accept="image/png,image/jpeg,image/webp,image/gif"></label></div>'+createText('cContactName'+i,'Name *',x.name,{max:255,placeholder:'Full name'})+createText('cContactRole'+i,'Role (optional)',x.role,{max:255,placeholder:'e.g., Organizer'})+'</div>'+
    createText('cContactSocial'+i,'Social / Profile URL',x.social,{type:'url',placeholder:'https://linkedin.com/in/...'})+'<p class="small muted">A social link is required.</p></section>').join('')+add('contacts','Add Contact');
  }
- return '<section class="host-info-editor">'+title+subnav+'<form id="host-info-form" class="stack" novalidate>'+card(inner,'stack host-info-fields')+'<div class="row host-info-actions"><button type="button" class="btn" data-a="host-info-discard"'+(!hostInfoChanged()?' disabled':'')+'>Discard changes</button><button class="btn primary" id="host-info-save" type="submit"'+(!hostInfoChanged()?' disabled':'')+'>Save changes</button></div></form></section>';
+ return '<section class="host-info-editor" data-host-info-pane="'+pane+'">'+title+subnav+'<form id="host-info-form" class="stack" novalidate>'+card(inner,'stack host-info-fields')+'<div class="row host-info-actions"><button type="button" class="btn" data-a="host-info-discard"'+(!hostInfoChanged()?' disabled':'')+'>Discard changes</button><button class="btn primary" id="host-info-save" type="submit"'+(!hostInfoChanged()?' disabled':'')+'>Save changes</button></div></form></section>';
 }
 function hostInfoSync(){
  const dirty=hostInfoChanged(), saveButton=$('#host-info-save'), reset=$('[data-a=host-info-discard]');
@@ -3037,12 +3155,16 @@ function hostInfoUpdate(e){
  }
  if(id==='create-location-find'){creatorFilterLocations(el);return;}
  hostInfoRead();
+ if(/^createApp(?:Start|End)(?:Text|Time)?$/.test(id))creatorShowRegistrationWindowError(v.details);
  if(isCategory){v.details.createSubcategory='';v.details.createSubcategories=[];render();return;}
  hostInfoSync();
 }
 function hostInfoAction(a,val){
  if(!hostInfoActive())return false;
- if(a==='host-info'&&hostInfoPanes.some(([k])=>k===val)){s.hostInfo=val;render();return true;}
+ if(a==='host-info'&&hostInfoPanes.some(([k])=>k===val)){
+  if(hostInfoPane()!==val){hostInfoRead();s.hostInfo=val;render();document.querySelector('.host-info-tabs [data-a="host-info:'+val+'"]')?.focus({preventScroll:true});}
+  return true;
+ }
  if(a==='host-info-discard'){hostInfoEdit=null;render();return true;}
  if(a==='create-location'){
   const el=$('#createLocation'),i=Number(val),values=creatorLocationValues();if(el&&Number.isInteger(i)&&i>=0&&i<values.length){el.value=values[i];hostInfoRead();render();$('#create-location-trigger')?.focus();}return true;
@@ -3077,16 +3199,12 @@ function host(){
  main=phaseHostView();
  }else if(tab==='teams'){
  const q=s.hostRound||'all';
- const roundName=authoredRoundName(c);
- const segment='<div class="row round-segment"><div class="row round-pills">'+[['all','All'],['reg','1'],['build','2']].map(([a,n])=>btn('hround:'+a,n,q===a?'primary':'')).join('')+'</div><details class="host-round-popover"><summary class="btn">2 rounds ⌄</summary><div class="card stack tight">'+btn('hround:all','All')+btn('hround:reg','1 · Registration')+btn('hround:build','2 · '+esc(roundName))+'</div></details></div>';
- const info=btn('round-help','Round info','host-round-info');
- const setup='<details class="host-inline-settings host-inline-rules"><summary class="btn"><span class="host-round-collapsed">Set up</span><span class="host-round-expanded">Collapse</span></summary>'+hostModal('round-setup',true)+'</details>';
- const award='<details class="host-inline-settings"><summary class="btn">Awards　→</summary>'+(t.submitted?hostModal('award',true):'<p class="small muted">No submissions yet.</p>')+'</details>';
+ const segment=hostRosterRoundSelector(q);
  const phase=hostRoundWorkflowMarkup(q,segment);
  main=hostRosterMetrics(q)+card(phase,'round-panel stack')+hostRosterView(q);
  side=q==='build'?btn('ai:review','✦ Rà bài theo tiêu chí','ghost')+btn('ai:rehearse','✦ Diễn tập quyền nộp bài','ghost'):btn('ai:support','✦ Hàng chờ hỗ trợ','ghost');
  }else if(tab==='notices'){
- main='<div class="titleline notice-admin-head"><div><h2>Announcements</h2><p class="muted small">Edit, pin, or delete competition announcements.</p></div>'+btn('announcement-new','Post new announcement','primary')+'</div>'+announcementAdminCards();
+ main='<section class="host-ops host-ops-notices"><div class="host-ops-head notice-admin-head"><div><h2>Announcements</h2><p>Edit, pin, or delete competition announcements.</p></div>'+btn('announcement-new',hostRosterIcon('plus')+'<span>Post new announcement</span>','primary')+'</div>'+announcementAdminCards()+'</section>';
  side=guide('support','Xử lý khi nhiều đội báo vướng','Gom tình huống, không tự xác nhận bài nộp hay gửi lời nhắc.');
  }else if(tab==='certificate'){
  main=setupCertificateView();
@@ -3097,7 +3215,7 @@ function host(){
  main=hostCompetitionInfo();
  side=btn('ai:setup','✦ Đối chiếu thể lệ','ghost')+btn('ai:rehearse','✦ Diễn tập luồng thi','ghost');
  }
- return '<div class="admin-grid">'+hostNavMarkup(tab)+'<div class="stack admin-work">'+main+(side?'<div class="host-ai row" aria-label="Trợ lý AI mô phỏng">'+side+'</div>':'')+'</div></div>';
+ return '<div class="admin-grid">'+hostNavMarkup(tab)+'<div class="stack admin-work host-work-'+tab+'">'+main+(side?'<div class="host-ai row" aria-label="Trợ lý AI mô phỏng">'+side+'</div>':'')+'</div></div>';
 }
 
 
@@ -3166,24 +3284,29 @@ function announcementCreate(d, now=Date.now(), id) {
 function announcementTab(key,label,on,action){
  return '<button type="button" class="notice-seg" role="tab" aria-selected="'+on+'" data-a="'+action+':'+key+'">'+label+'</button>';
 }
+// pass6 scoped announcements parity
+const noticeVI=(en,vi)=>hostRegVI()?vi:en;
+function noticeCountsLabel(teams,participants) {
+ return teams+noticeVI(' teams',' đội')+' · '+participants+noticeVI(' participants',' thí sinh');
+}
 function announcementComposer(){
  if(!announcementDraft)announcementDraft=newAnnouncementDraft();
  const d=announcementDraft, count=announcementReach(d), options=announcementTargets(d.audience), images=d.images;
- const picker=d.audience==='everyone'?'':options.length?'<div class="row notice-targets">'+options.map(([k,v])=>btn('announcement-target:'+k,esc(v),k===d.target?'primary':'')).join('')+'</div>':'<p class="small muted">No recipients to pick yet.</p>';
+ const picker=d.audience==='everyone'?'':options.length?'<div class="row notice-targets">'+options.map(([k,v])=>btn('announcement-target:'+k,esc(v),'notice-target').replace(' data-a=',' aria-pressed="'+(k===d.target)+'" data-a=')).join('')+'</div>':'<p class="small muted">No recipients to pick yet.</p>';
  const localNote=d.channel==='email'?'<p class="small muted notice-local-email">Email is not sent by this preview.</p>':'';
  const disabled=announcementValidate(d)?' disabled':'', posted=announcementHasPosted(d.editId&&announcementFind(d.editId));
- return '<form id="notice-composer-form" class="stack">'+(posted?'<p class="small muted">Updating this announcement does not send it again.</p>':'<fieldset class="stack"><legend>Send to</legend><div class="row notice-segments" role="tablist" aria-label="Send to">'+announcementAudiences.map(([k,v])=>announcementTab(k,v,k===d.audience,'announcement-audience')).join('')+'</div>'+picker+(d.audience==='everyone'?'':'<p class="small muted">Will reach <strong>'+count[0]+' teams · '+count[1]+' participants</strong></p>')+'</fieldset>')+
- '<div><label class="label" for="noticeTitle">Title</label><input id="noticeTitle" name="noticeTitle" type="text" required maxlength="200" value="'+esc(d.title)+'" placeholder="E.g. The semi-final brief is out"><p id="notice-title-count" class="small muted notice-count">'+d.title.length+'/200</p></div>'+
- '<div><label class="label" for="noticeMessage">Message</label><textarea id="noticeMessage" name="noticeMessage" required maxlength="5000" placeholder="Write the announcement...">'+esc(d.message)+'</textarea><p id="notice-message-count" class="small muted notice-count">'+d.message.length+'/5000</p></div>'+
- '<fieldset class="stack"><legend>Image <span class="small muted">'+images.length+'/6</span></legend><div class="notice-images">'+images.map((im,i)=>'<div><img src="'+esc(im)+'" alt="">'+btn('announcement-image-remove:'+i,'×','notice-remove-image')+'</div>').join('')+(!images.length?'':'')+'</div><input id="noticeImages" type="file" accept="image/jpeg,image/png" multiple hidden>'+btn('announcement-image-pick','＋ Add image','',images.length>=6)+'<p class="small muted">6 images max · JPG, PNG</p></fieldset>'+
- (posted?'':'<fieldset class="stack"><legend>Channel</legend><div role="radiogroup" class="notice-channels"><label class="notice-option"><input type="radio" name="noticeChannel" value="hustly"'+(d.channel==='hustly'?' checked':'')+'><span><b>hustly only</b><small class="muted">Shows in the Updates tab and the notification bell</small></span></label><label class="notice-option"><input type="radio" name="noticeChannel" value="email"'+(d.channel==='email'?' checked':'')+'><span><b>hustly + Email</b><small class="muted">Also emails the recipients</small></span></label></div>'+localNote+'</fieldset>')+
- '<fieldset class="stack"><legend>Options</legend><label class="notice-option"><span><b>Pin announcement</b><small class="muted">Always shown at the top (3 max)</small></span><input type="checkbox" name="noticePinned"'+(d.pinned?' checked':'')+'></label></fieldset>'+
- (posted?'':'<fieldset class="stack"><legend>Send time</legend><div class="row notice-segments" role="tablist" aria-label="Send time">'+announcementTab('now','Now',d.when==='now','announcement-when')+announcementTab('schedule','Schedule',d.when==='schedule','announcement-when')+'</div>'+
+ return '<form id="notice-composer-form" class="stack">'+(posted?'<p class="small muted">Updating this announcement does not send it again.</p>':'<fieldset class="stack"><legend>'+noticeVI('Send to','Gửi tới')+'</legend><div class="row notice-segments" role="tablist" aria-label="Send to">'+announcementAudiences.map(([k,v])=>announcementTab(k,noticeVI(v,{everyone:'Tất cả',round:'Theo vòng',status:'Theo trạng thái',teams:'Chọn đội',participants:'Chọn thí sinh'}[k]),k===d.audience,'announcement-audience')).join('')+'</div>'+picker+'<p class="small muted notice-reach">'+noticeVI('Will reach','Sẽ gửi tới')+' <strong>'+noticeCountsLabel(...count)+'</strong></p>'+'</fieldset>')+
+ '<div><label class="label" for="noticeTitle">Title</label><input id="noticeTitle" name="noticeTitle" type="text" required maxlength="200" value="'+esc(d.title)+'" placeholder="'+noticeVI('E.g. The semi-final brief is out','VD: Đề bài vòng bán kết đã có')+'"><p id="notice-title-count" class="small muted notice-count">'+d.title.length+'/200</p></div>'+
+ '<div><label class="label" for="noticeMessage">Message</label><textarea id="noticeMessage" name="noticeMessage" required maxlength="5000" placeholder="'+noticeVI('Write the announcement...','Viết nội dung thông báo...')+'">'+esc(d.message)+'</textarea><p id="notice-message-count" class="small muted notice-count">'+d.message.length+'/5000</p></div>'+
+ '<fieldset class="stack"><legend>Image <span class="small muted">'+images.length+'/6</span></legend><div class="notice-images">'+images.map((im,i)=>'<div><img src="'+esc(im)+'" alt="">'+btn('announcement-image-remove:'+i,'×','notice-remove-image')+'</div>').join('')+(!images.length?'':'')+'</div><input id="noticeImages" type="file" accept="image/jpeg,image/png" multiple hidden>'+btn('announcement-image-pick','Add image','',images.length>=6)+'<p class="small muted">6 images max · JPG, PNG</p></fieldset>'+
+ (posted?'':'<fieldset class="stack"><legend>Channel</legend><div role="radiogroup" class="notice-channels"><label class="notice-option"><input type="radio" name="noticeChannel" value="hustly"'+(d.channel==='hustly'?' checked':'')+'><span><b>hustly only</b><small class="muted">'+noticeVI('Shows in the Announcements tab and the notification bell','Hiện trong tab Thông báo và chuông thông báo')+'</small></span></label><label class="notice-option"><input type="radio" name="noticeChannel" value="email"'+(d.channel==='email'?' checked':'')+'><span><b>hustly + Email</b><small class="muted">'+noticeVI('Also emails the recipients','Gửi thêm email tới người nhận')+'</small></span></label></div>'+localNote+'</fieldset>')+
+ '<fieldset class="stack"><legend>'+noticeVI('Options','Tuỳ chọn')+'</legend><label class="notice-option"><span><b>Pin announcement</b><small class="muted">'+noticeVI('Always shown at the top (3 max)','Luôn hiện ở đầu danh sách (tối đa 3)')+'</small></span><input type="checkbox" name="noticePinned"'+(d.pinned?' checked':'')+'></label></fieldset>'+
+ (posted?'':'<fieldset class="stack"><legend>'+noticeVI('Send time','Thời điểm gửi')+'</legend><div class="row notice-segments" role="tablist" aria-label="Send time">'+announcementTab('now','Now',d.when==='now','announcement-when')+announcementTab('schedule',noticeVI('Schedule','Hẹn giờ'),d.when==='schedule','announcement-when')+'</div>'+
  (d.when==='schedule'?'<label class="label" for="noticeSendAt">Send at</label><input id="noticeSendAt" name="noticeSendAt" type="datetime-local" required value="'+esc(d.sendLocal)+'"><p class="small muted">Time zone: Asia/Bangkok (GMT+7)</p>':'')+'</fieldset>')+
  '<p id="notice-error" class="small notice-error" role="status"'+(d.error?'':' hidden')+'>'+esc(d.error)+'</p><div class="row notice-compose-footer">'+btn('announcement-cancel','Cancel')+'<button id="notice-submit" class="btn primary" type="submit"'+disabled+'>'+(d.editId?'Save changes':d.when==='schedule'?'Schedule announcement':'Post announcement')+'</button></div></form>';
 }
 function announcementDialog(){
- const title=announcementDraft?.editId?'Edit announcement':'Post announcement';
+ const title=announcementDraft?.editId?noticeVI('Edit announcement','Sửa thông báo'):noticeVI('Post announcement','Đăng thông báo');
  return '<div class="modalback"><div class="card modal notice-composer-modal" role="dialog" aria-modal="true" aria-label="'+title+'"><div class="titleline notice-compose-head"><h2>'+title+'</h2>'+btn('announcement-cancel','×','notice-close').replace(' data-a=',' aria-label="Close" data-a=')+'</div>'+announcementComposer()+'</div></div>';
 }
 function announcementAdminCards(){
@@ -3192,13 +3315,13 @@ function announcementAdminCards(){
  const showing=state==='scheduled'?scheduled:state==='posted'?posted:all;
  const oldNotices=s.notices||[], legacy=state==='scheduled'?[]:oldNotices;
  const counts={all:all.length+oldNotices.length,posted:posted.length+oldNotices.length,scheduled:scheduled.length};
- const tabs='<div class="row notice-admin-tabs" role="tablist" aria-label="Filter announcements">'+[['all','All'],['posted','Sent'],['scheduled','Scheduled']].map(([k,label])=>announcementTab(k,'<span>'+label+'</span><span aria-hidden="true"> · '+counts[k]+'</span>',state===k,'announcement-list-filter')).join('')+'</div>';
+ const tabs='<div class="row notice-admin-tabs" role="tablist" aria-label="Filter announcements">'+[['all','All'],['posted','Sent'],['scheduled','Scheduled']].map(([k,label])=>announcementTab(k,'<span>'+noticeVI(label,{all:'Tất cả',posted:'Đã gửi',scheduled:'Đã lên lịch'}[k])+' · '+counts[k]+'</span>',state===k,'announcement-list-filter')).join('')+'</div>';
  const date=new Intl.DateTimeFormat(window.hustlyLanguage?.locale==='vi'?'vi-VN':'en-GB',{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short'});
  const records=showing.map(n=>{
    const sent=announcementHasPosted(n), key=esc(n.id), stamp=new Date(n.sendAt), timing=Number.isNaN(stamp.getTime())?'':date.format(stamp);
    return card('<div class="titleline"><h3 data-no-i18n>'+esc(n.title)+'</h3><div class="row">'+badge(sent?'Sent':'Scheduled')+(n.pinned?badge('Pinned'):'')+'</div></div><p class="notice-message" data-no-i18n>'+esc(n.message)+'</p><p class="small muted">'+esc(timing)+' · <span>'+esc(announcementAudiences.find(([k])=>k===n.audience)?.[1]||'Everyone')+'</span></p><div class="row notice-record-actions">'+btn('announcement-admin-edit:'+key,'Edit')+btn('announcement-admin-pin:'+key,n.pinned?'Unpin':'Pin')+btn('announcement-admin-delete:'+key,'Delete','danger')+'</div>','notice-record stack tight');
  });
- return tabs+'<div class="stack">'+(records.length||legacy.length?records.concat(legacy.map(x=>card('<p data-no-i18n>'+esc(x)+'</p>'))).join(''):card('<p class="quiet-center muted">'+(state==='scheduled'?'No scheduled announcements.':state==='posted'?'No sent announcements.':'No announcements yet.')+'</p>','notice-admin-empty'))+'</div>';
+ return tabs+'<div class="stack">'+(records.length||legacy.length?records.concat(legacy.map(x=>card('<p data-no-i18n>'+esc(x)+'</p>'))).join(''):card('<p class="quiet-center muted">'+(state==='scheduled'?'No scheduled announcements.':state==='posted'?'No sent announcements.':noticeVI('No announcements yet.','Chưa có thông báo nào.'))+'</p>','notice-admin-empty'))+'</div>';
 }
 function announcementDeleteModal(){
  const record=announcementFind(announcementDeleteId);
@@ -3623,6 +3746,7 @@ function render(persist=true){
  restoreCreatePreviewAnswers();
  syncEventNav();
  creatorFitDraftMenu();
+ if(s.page==='create'&&s.tab==='overview'&&s.draft)creatorShowRegistrationWindowError(s.draft.details);
  assist();modal();nbRefresh();window.hustlyLanguage?.sync();if(persist)save();
 }
 function ask(kind,q){
@@ -3646,6 +3770,11 @@ document.addEventListener('change',creatorCustomizeCover);
 document.addEventListener('input',createPreviewInput);
 document.addEventListener('change',createPreviewInput);
 document.addEventListener('input',e=>{
+ if(e.target.name==='teamSearch'&&e.target.form?.id==='participant-search'&&s.page==='host'&&s.tab==='teams'){
+  s.teamSearch=e.target.value;const result=$('#host-roster-results');
+  if(result){result.innerHTML=hostRosterResults(s.hostRound||'all');window.hustlyLanguage?.sync('#host-roster-results');}
+  return;
+ }
  if(e.target.id==='discussionSearch'&&s.page==='event'&&s.tab==='discussion'){
   s.discussionQuery=e.target.value;const results=$('#discussionResults');
   if(results){results.innerHTML=discussionResults();window.hustlyLanguage?.sync('#discussionResults');}

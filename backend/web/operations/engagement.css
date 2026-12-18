@@ -24,3 +24,11 @@ body[data-screen=home] #hh-engagement-bell .hh-notice-error{color:#ffb1b7}
 @media(max-width:560px){.hh-bell-panel{right:-1.1rem}.hh-bell-item button{font-size:.74rem}}
 
 .live-auth-mode #hh-engagement-bell{display:none!important}
+
+body[data-screen=event] #hh-engagement-bell .hh-bell-panel{right:0}
+
+@media(max-width:560px){
+ #hh-engagement-bell .hh-bell-panel{position:fixed;top:62px;right:12px;max-width:calc(100vw - 24px)}
+ body[data-screen=event] .live-event-toolbar .hh-bell{position:static}
+ body[data-screen=event] .live-event-toolbar #hh-engagement-bell .hh-bell-panel{position:absolute;top:calc(100% + 7px);inset-inline:0;width:auto;max-width:none}
+}

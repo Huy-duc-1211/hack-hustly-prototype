@@ -66,5 +66,14 @@ try{
  assert.equal(published.awards[0].team,'Synthetic feature team');
  assert.equal(Object.hasOwn(published.awards[0],'entry_id'),false);
  await set(url+'/prizes',409,host,{title:'Unexpected late prize'});
+ await set(url+'/close',200,host,{});
+ await get(url,200,entrant);
+ for(const path of ['/prizes','/awards']){
+  await get(url+path,200,entrant);
+  await get(url+path,404,outsider);
+  await get(url+path,404);
+ }
+ assert.equal((await get(url+'/awards',200,entrant)).data.awards[0].team,'Synthetic feature team');
+ console.log('PASS closed competition preserves authorized participant receipt and published award access');
  console.log('PASS independent SQLite API: participant survey privacy, organizer issue gate, own certificate, staged then public awards, and publication freeze');
 }finally{await h.close();}

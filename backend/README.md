@@ -40,3 +40,20 @@ Chạy từ thư mục gốc repo bằng Node 24, Playwright và Chromium:
 node backend/scripts/qa/contract.mjs .
 HH_CHROMIUM_PATH=/path/to/chromium node backend/scripts/qa/browser.mjs .
 ```
+
+Sau khi ghép các bản sửa, chạy lại cả API và các nhóm trình duyệt trên cùng checkout:
+
+```sh
+node backend/scripts/release-check.mjs
+node backend/scripts/qa/feature-contract.mjs .
+node backend/scripts/qa/six-accounts.mjs .
+export HH_CHROMIUM_PATH=/path/to/chromium
+HH_QA_PROJECT_APPLY=1 node backend/scripts/qa/account-nav.mjs .
+for name in browser upcoming-badge discovery-regression organizer-matrix organizer-edges engagement-browser; do
+  node "backend/scripts/qa/$name.mjs" . || exit 1
+done
+node backend/scripts/qa/participant-browser.mjs
+CHROMIUM_BIN="$HH_CHROMIUM_PATH" node backend/scripts/test-projects-browser.cjs
+```
+
+Các lệnh tạo dữ liệu giả trong cơ sở dữ liệu riêng; không ghi dữ liệu vào bản Cloudflare.

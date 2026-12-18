@@ -8,6 +8,7 @@ const directory=mkdtempSync(join(tmpdir(),'hustly-organizer-test-'));
 const file=join(directory,'data.sqlite');
 let sqlite=new DatabaseSync(file);
 sqlite.exec('PRAGMA foreign_keys=ON');
+let beforeBatch;
 const DB={
  prepare(sql){
   const statement=sqlite.prepare(sql);
@@ -16,6 +17,8 @@ const DB={
   return wrap();
  },
  async batch(statements){
+  const inject=beforeBatch;beforeBatch=undefined;
+  if(inject)await inject();
   sqlite.exec('BEGIN');
   try{
    const response=[];
@@ -67,6 +70,10 @@ try{
  assert.equal(before.rounds[0].ends_at,m(9));
  await json('/api/organizer/drafts',401);
  const draftPath='/api/organizer/drafts';
+ const duplicatePrizes=[{title:'Giải A',description:'First'},{title:' giải a ',description:'Duplicate normalized'}];
+ const [duplicate]=await json(draftPath,422,{cookie:O,body:{configuration:{prizes:duplicatePrizes}}});
+ assert.match(duplicate.error,/không được trùng/);
+
  const [draft]=await json(draftPath,201,{cookie:O,body:{configuration:{title:'Incomplete TEST'}}});
  const dr=draftPath+'/'+draft.id;
  await json(dr,404,{cookie:U});
@@ -130,6 +137,36 @@ try{
  await json(manage,200,{cookie:O,body:{revision:2,configuration:basic}});
  Date.now=()=>m(3.1);
  await json(base+'/entries/'+entry.id+'/submit',200,{cookie:T,body:{url:'https://example.test/demo'}});
+ await json(base+'/entries/'+entry.id+'/review',200,{cookie:O,body:{review:'Synthetic review'}});
+ const [standalonePrize]=await json(base+'/prizes',201,{cookie:O,body:{title:'Giải riêng',details:'Standalone award'}});
+ await json(manage,422,{cookie:O,body:{revision:3,configuration:{...basic,prizes:duplicatePrizes}}});
+ const duplicateStandalone={...basic,title:'Should not save on conflict',prizes:[{title:'Giải riêng',description:'Must not overwrite standalone'}]};
+ const [conflict]=await json(manage,409,{cookie:O,body:{revision:3,configuration:duplicateStandalone}});
+ assert.match(conflict.error,/đã tồn tại/);
+ let [afterRejected]=await json(base+'/prizes',200,{cookie:O});
+ assert.deepEqual(afterRejected.prizes.find(x=>x.id===standalonePrize.id).details,'Standalone award');
+ const raceTitle='Giải tạo cùng lúc';
+ beforeBatch=async()=>{await json(base+'/prizes',201,{cookie:O,body:{title:raceTitle,details:'Manual write won the race'}});};
+ const [raced]=await json(manage,409,{cookie:O,body:{revision:3,configuration:{...basic,title:'Must not partially update',prizes:[{title:raceTitle,description:'Wizard write must be blocked'}]}}});
+ assert.match(raced.error,/đã tồn tại/);
+ const [afterRace]=await json(manage,200,{cookie:O});
+ assert.equal(afterRace.revision,3);
+ assert.equal(afterRace.configuration.title,basic.title);
+ assert.deepEqual(afterRace.configuration.prizes,basic.prizes);
+ [afterRejected]=await json(base+'/prizes',200,{cookie:O});
+ assert.ok(afterRejected.prizes.some(x=>x.title===raceTitle&&x.details==='Manual write won the race'));
+ assert.ok(afterRejected.prizes.some(x=>x.id===standalonePrize.id));
+ console.log('PASS duplicate wizard prize names rejected; standalone title protected, including direct creation racing organizer edit');
+ const withRevisedPrize={...basic,prizes:[{title:'Giải đổi tên',description:'Updated configuration'}]};
+ await json(manage,200,{cookie:O,body:{revision:3,configuration:withRevisedPrize}});
+ const [afterRename]=await json(base+'/prizes',200,{cookie:O});
+ assert.deepEqual(afterRename.prizes.map(p=>p.title).sort(),['Giải riêng',raceTitle,'Giải đổi tên'].sort());
+ await json(base+'/awards',200,{cookie:O,body:{prize_id:afterRename.prizes.find(p=>p.title==='Giải đổi tên').id,entry_id:entry.id}});
+ await json(manage,409,{cookie:O,body:{revision:4,configuration:{...withRevisedPrize,prizes:[]}}});
+ await json(base+'/publish-results',200,{cookie:O,body:{}});
+ await json(manage,409,{cookie:O,body:{revision:4,configuration:{...withRevisedPrize,prizes:[{title:'Thêm giải',description:''}]}}});
+ await json(manage,200,{cookie:O,body:{revision:4,configuration:{...withRevisedPrize,description:'Editing description does not alter published prizes.'}}});
+ console.log('PASS award rename removes obsolete unassigned option; standalone and assigned prizes are preserved; published results stay frozen');
  const page=await worker.fetch(new Request(origin+'/competitions/'+publication.id+'/manage'),env);
  assert.equal(await page.text(),'asset:/');
  console.log('PASS legacy preservation, draft isolation, owner gate, validation/HTTPS, chronological rounds, revision conflicts, real persistence, calendar lock, registration/submission windows, edit route');

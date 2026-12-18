@@ -6,7 +6,11 @@ export async function handleAwards({db,user,now,p,verb,json,err,readBody,req}){
  const c=await db.prepare('SELECT owner_id,visibility FROM competitions WHERE id=?').bind(id).first();
  if(!c)return err(404,'Không tìm thấy cuộc thi.');
  const owner=!!user&&c.owner_id===user.id;
- if(!owner&&c.visibility!=='published')return err(404,'Không tìm thấy cuộc thi.');
+ if(!owner&&c.visibility!=='published'){
+  // Closed events remain reachable for their registered entrants, as on event detail.
+  const entrant=verb==='GET'&&user&&await db.prepare('SELECT id FROM entries WHERE competition_id=? AND account_id=?').bind(id,user.id).first();
+  if(!entrant)return err(404,'Không tìm thấy cuộc thi.');
+ }
  const release=await db.prepare('SELECT published_at FROM competition_result_release WHERE competition_id=?').bind(id).first();
  if(verb==='GET'){
   if(kind==='publish-results')return err(404,'Không tìm thấy.');

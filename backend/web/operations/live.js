@@ -6,7 +6,7 @@ const statuses={registered:'Đã đăng ký',advanced:'Qua vòng',submitted:'Đ�
 const uuid=/^[0-9a-f-]{36}$/;
 const base='/api/competitions';
 const paths={home:'/',login:'/login',signup:'/signup',mine:'/your-activities',profile:'/profile',create:'/create-competition'};
-const projectPath=/^\/projects(?:\/(?:new|mine|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}))?$/;
+const projectPath=/^\/projects(?:\/(?:new|mine|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}(?:\?apply=1)?))?$/;
 const route=(name,id)=>name==='org-manage'&&uuid.test(id??'')?'/competitions/'+id+'/manage':name==='projects'&&projectPath.test(id??'')?id:name==='event'&&uuid.test(id??'')?'/competitions/'+id:(paths[name]??'/');
 function parseRoute(path){
  if(typeof path!=='string')return null;
@@ -35,8 +35,7 @@ try{if(localStorage.getItem('hustly-display-theme')==='light')displayTheme='ligh
 function applyTheme(){
  document.documentElement.dataset.theme=displayTheme;
  document.documentElement.classList.toggle('event-light',displayTheme==='light');
- const btn=document.getElementById('hh-theme');
- if(btn){btn.textContent=displayTheme==='light'?'☀':'☾';btn.setAttribute('aria-pressed',String(displayTheme==='light'));}
+ document.querySelectorAll('[data-toggle-theme]').forEach(btn=>{btn.textContent=displayTheme==='light'?'☀':'☾';btn.setAttribute('aria-pressed',String(displayTheme==='light'));});
 }
 const syncDiscovery=()=>{if(location.pathname==='/'){const url=HustlyDiscoveryView.url({query,page,selection});if(url!==location.pathname+location.search)history.replaceState(null,'',url);}};
 const selection=new Map();
@@ -73,17 +72,19 @@ function setFeed(){
  const max=Math.max(1,Math.ceil(rows.length/10));page=Math.min(page,max);
  count.textContent=rows.length+' cuộc thi';
  target.innerHTML=rows.slice((page-1)*10,page*10).map(eventCard).join('')||'<div class="card">Không có cuộc thi phù hợp.</div>';
- paging.innerHTML=max<2?'':Array.from({length:max},(_,i)=>'<button class="btn '+(page===i+1?'primary':'ghost')+'" type="button" data-page="'+(i+1)+'" '+(page===i+1?'aria-current="page"':'')+'>'+String(i+1)+'</button>').join('');
+ const arrow=(next)=>'<button class="btn ghost" type="button" data-page="'+(page+(next?1:-1))+'" aria-label="'+(next?'Trang sau':'Trang trước')+'" '+((next?page===max:page===1)?'disabled':'')+'>'+(next?'›':'‹')+'</button>';
+ paging.innerHTML=max<2?'':arrow(false)+Array.from({length:max},(_,i)=>'<button class="btn '+(page===i+1?'primary':'ghost')+'" type="button" data-page="'+(i+1)+'" '+(page===i+1?'aria-current="page"':'')+'>'+String(i+1)+'</button>').join('')+arrow(true);
 }
 function home(){
- const open=contestList.filter(c=>stateOf(c)==='Đang mở').sort((a,b)=>a.registration_close-b.registration_close).slice(0,3);
- const trend=contestList.filter(c=>Number(c.entry_count)>0).sort((a,b)=>(b.entry_count-a.entry_count)||(b.created_at-a.created_at)).slice(0,4);
+ const open=contestList.filter(c=>stateOf(c)==='Đang mở').sort((a,b)=>a.registration_close-b.registration_close);
+ const trend=contestList.filter(c=>Number(c.entry_count)>0).sort((a,b)=>(b.entry_count-a.entry_count)||(b.created_at-a.created_at));
  const group=([key,group])=>'<details open><summary>'+group.label+'</summary>'+group.choices.map(value=>{
   const num=contestList.filter(c=>facetValue(c,key)===value).length,isChecked=selection.get(key)?.has(value);
   return '<label class="home-facet-check"><input type="checkbox" data-facet="'+key+'" value="'+esc(value)+'" '+(isChecked?'checked ':'')+(num||isChecked?'':'disabled')+'><span>'+esc(value)+'</span><small>'+num+'</small></label>';
  }).join('')+'</details>';
- const sideRow=(c,deadline) =>'<a class="trendrow home-trendrow" href="'+route('event',c.id)+'">'+artwork(c)+'<span><b>'+esc(c.title)+'</b><small>'+(deadline?'Hạn đăng ký '+dateOnly(c.registration_close):Number(c.entry_count)+' đội đã đăng ký')+'</small></span>'+(deadline?'<small class="home-due">'+countdown(c.registration_close)+' ngày</small>':'')+'</a>';
- return '<div class="stack homebody"><h1 class="sr-live">Khám phá cuộc thi</h1><form class="search" id="live-search" role="search"><label class="sr-live" for="q-live">Tìm kiếm cuộc thi</label><input id="q-live" type="search" name="q" placeholder="Tìm theo tên cuộc thi hoặc từ khóa" value="'+esc(query)+'"><button class="btn primary" type="submit">Tìm kiếm</button></form><div class="homegrid"><aside class="card filter"><h3>Bộ lọc</h3>'+Object.entries(facets).map(group).join('')+'<button class="btn ghost home-more" type="button" data-reset-filters>Xóa bộ lọc</button></aside><section class="stack home-results" aria-label="Danh sách cuộc thi"><div class="home-result-count" id="live-count" aria-live="polite"></div><div class="stack home-grid-cards" id="live-cards"></div><nav id="live-pages" class="home-pages" aria-label="Trang"></nav></section><aside class="stack right home-sidebar"><section class="card"><h3>🔥 Đang thịnh hành</h3>'+(trend.map(c=>sideRow(c,false)).join('')||'<p class="muted small">Chưa có lượt đăng ký.</p>')+'</section><section class="card"><h3>⏰ Hạn nộp sắp tới</h3>'+(open.map(c=>sideRow(c,true)).join('')||'<p class="muted small">Chưa có hạn sắp tới.</p>')+'</section><section class="card"><h3>🔗 Liên kết nhanh</h3><ul class="live-quick-links"><li><a href="/your-activities">Hoạt động của tôi</a></li><li><a href="/projects">Khám phá dự án</a></li><li><a href="/create-competition">Đăng cuộc thi</a></li></ul></section></aside></div></div>';
+ const sideRow=(c,deadline) =>'<a class="trendrow home-trendrow" href="'+route('event',c.id)+'" data-home-quick="'+esc(c.id)+'" aria-haspopup="dialog">'+artwork(c)+'<span><b>'+esc(c.title)+'</b><small>'+(deadline?'Hạn đăng ký '+dateOnly(c.registration_close):Number(c.entry_count)+' đội đã đăng ký')+'</small></span>'+(deadline?'<small class="home-due">'+countdown(c.registration_close)+' ngày</small>':'')+'</a>';
+ const sideGroup=(key,items,count,empty,deadline)=>items.length?items.map((c,i)=>'<div'+(i>=count?' hidden data-more-row':'')+'>'+sideRow(c,deadline)+'</div>').join('')+(items.length>count?'<button type="button" class="btn home-side-link" data-sidebar-more="'+key+'" aria-expanded="false">Xem thêm →</button>':''):'<p class="muted small">'+empty+'</p>';
+ return '<div class="stack homebody"><h1 class="sr-live">Khám phá cuộc thi</h1><form class="search" id="live-search" role="search"><label class="sr-live" for="q-live">Tìm kiếm cuộc thi</label><input id="q-live" type="search" name="q" placeholder="Tìm theo tên cuộc thi hoặc từ khóa" value="'+esc(query)+'"><button class="btn primary" type="submit">Tìm kiếm</button></form><div class="homegrid"><aside class="card filter"><h3>Bộ lọc</h3>'+Object.entries(facets).map(group).join('')+'<button class="btn ghost home-more" type="button" data-reset-filters>Xóa bộ lọc</button></aside><section class="stack home-results" aria-label="Danh sách cuộc thi"><div class="home-result-count" id="live-count" aria-live="polite"></div><div class="stack home-grid-cards" id="live-cards"></div><nav id="live-pages" class="home-pages" aria-label="Trang"></nav></section><aside class="stack right home-sidebar"><section class="card"><h3>🔥 Đang thịnh hành</h3>'+sideGroup('trending',trend,4,'Chưa có lượt đăng ký.',false)+'</section><section class="card"><h3>⏰ Hạn nộp sắp tới</h3>'+sideGroup('upcoming',open,3,'Chưa có hạn sắp tới.',true)+'</section><section class="card"><h3>🔗 Liên kết nhanh</h3><ul class="live-quick-links"><li><a href="/your-activities">Hoạt động của tôi</a></li><li><a href="/projects">Khám phá dự án</a></li><li><a href="/create-competition">Đăng cuộc thi</a></li></ul></section></aside></div></div>';
 }
 function selectField(key){
  const {label,choices}=facets[key];
@@ -93,18 +94,65 @@ const forms={
   auth:(signup)=>{
    const mode=signup?'signup':'login', action=signup?'Tạo tài khoản':'Đăng nhập';
    const label=signup?'Tạo tài khoản':'Đăng nhập tài khoản';
+   // screen() has already normalized the protected return URL for this auth page.
+   const next=new URLSearchParams(location.search).get('next');
+   const alternate=paths[signup?'login':'signup']+(next?'?'+new URLSearchParams({next}).toString():'');
    const eye='<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>';
-   return '<section class="live-auth-page" aria-labelledby="auth-title"><h1 id="auth-title">'+label+'</h1><p class="live-auth-intro">Chào mừng bạn đến với hackHustly.</p><form class="live-auth-form" data-form="'+mode+'" aria-describedby="auth-note">'+field('handle','Tên đăng nhập','required pattern="[a-zA-Z0-9](?:[a-zA-Z0-9_]|-){2,31}" maxlength="32" placeholder="Nhập tên đăng nhập…" autocomplete="username" autocapitalize="none" spellcheck="false"')+'<label for="live-password">Mật khẩu</label><div class="live-password-field"><input id="live-password" name="password" type="password" required minlength="12" maxlength="128" placeholder="Nhập mật khẩu…" autocomplete="'+(signup?'new-password':'current-password')+'"><button type="button" class="live-eye" data-action="reveal-password" aria-controls="live-password" aria-label="Hiện mật khẩu" aria-pressed="false">'+eye+'</button></div>'+(signup?'<p class="live-auth-hint">Mật khẩu tối thiểu 12 ký tự.</p>':'')+btn(action)+'</form><p class="live-auth-bottom">'+(signup?'Đã có tài khoản?':'Chưa có tài khoản?')+' <a class="live-auth-switch" href="'+paths[signup?'login':'signup']+'" data-view="'+(signup?'login':'signup')+'">'+(signup?'Đăng nhập':'Tạo tài khoản của tôi')+'</a></p><p class="live-auth-hint" id="auth-note">Tài khoản riêng của hackHustly. Không dùng mật khẩu Hustlyspace.</p></section>';
+   return '<section class="live-auth-page" aria-labelledby="auth-title"><h1 id="auth-title">'+label+'</h1><p class="live-auth-intro">Chào mừng bạn đến với hackHustly.</p><form class="live-auth-form" data-form="'+mode+'" aria-describedby="auth-note">'+field('handle','Tên đăng nhập','required pattern="[a-zA-Z0-9](?:[a-zA-Z0-9_]|-){2,31}" maxlength="32" placeholder="Nhập tên đăng nhập…" autocomplete="username" autocapitalize="none" spellcheck="false"')+'<label for="live-password">Mật khẩu</label><div class="live-password-field"><input id="live-password" name="password" type="password" required minlength="12" maxlength="128" placeholder="Nhập mật khẩu…" autocomplete="'+(signup?'new-password':'current-password')+'"><button type="button" class="live-eye" data-action="reveal-password" aria-controls="live-password" aria-label="Hiện mật khẩu" aria-pressed="false">'+eye+'</button></div>'+(signup?'<p class="live-auth-hint">Mật khẩu tối thiểu 12 ký tự.</p>':'')+btn(action)+'</form><p class="live-auth-bottom">'+(signup?'Đã có tài khoản?':'Chưa có tài khoản?')+' <a class="live-auth-switch" href="'+esc(alternate)+'" data-view="'+(signup?'login':'signup')+'">'+(signup?'Đăng nhập':'Tạo tài khoản của tôi')+'</a></p><p class="live-auth-hint" id="auth-note">Tài khoản riêng của hackHustly. Không dùng mật khẩu Hustlyspace.</p></section>';
   },
   create:()=>title('Đăng cuộc thi','Giờ hiển thị theo Việt Nam (UTC+7).')+'<form class="card stack" data-form="create">'+field('title','Tên cuộc thi','required maxlength="160"')+field('organization','Ban tổ chức','required maxlength="160"')+'<div class="live-facet-fields">'+Object.keys(facets).slice(1).map(selectField).join('')+'</div><label>Mô tả<textarea name="description" required maxlength="4000"></textarea></label>'+field('registrationClose','Hạn đăng ký','required type="datetime-local"')+field('submissionClose','Hạn nộp bài','required type="datetime-local"')+btn('Đăng cuộc thi')+'</form>',
   profile:p=>title('Hồ sơ của bạn','Thông tin này chỉ bạn xem được.')+'<form class="card stack" data-form="profile">'+field('display_name','Tên hiển thị','required maxlength="60" value="'+esc(p.display_name)+'"')+'<label>Giới thiệu<textarea name="bio" maxlength="1000">'+esc(p.bio)+'</textarea></label>'+field('skills','Kỹ năng','maxlength="360" value="'+esc(p.skills)+'"')+btn('Lưu hồ sơ')+'</form>',
-  register:()=>'<section id="participant-register"><button type="button" class="btn primary" data-participant-action="start">Đăng ký</button></section>',
+  register:(saved=false)=>'<section id="participant-register"><button type="button" class="btn primary" data-participant-action="start">'+(saved?'Tiếp tục đăng ký':'Đăng ký')+'</button>'+(saved?'<button type="button" class="btn ghost" data-participant-action="cancel">Xóa bản nháp</button><p class="muted small">Bản nháp chỉ lưu trong thẻ trình duyệt này.</p>':'')+'</section>',
   submit:e=>'<form class="card stack" data-form="submit" data-entry="'+e.id+'"><h3>Nộp bài</h3>'+field('url','Link bài nộp (HTTPS)','type="url" required maxlength="2048"')+'<p class="muted small">Chọn một cách nộp: link HTTPS ở đây hoặc tải PDF bên dưới.</p>'+btn('Nộp bài')+'</form>' + '<form class="card stack" data-form="pdf" data-entry="'+e.id+'"><h3>Tải tệp PDF</h3><label>Tệp PDF (tối đa 1 MB)<input type="file" name="pdf" accept=".pdf,application/pdf" required></label>'+btn('Nộp tệp PDF')+'</form>'
 };
 const teamLimit=()=>eventInfo?.meta?.teamMax??10;
 const teamFloor=()=>eventInfo?.meta?.teamMin??1;
 const competitionQuestions=()=>Array.isArray(eventInfo?.meta?.questions)?eventInfo.meta.questions:[];
 let participantDraft=null,eventInfo=null;
+const draftPrefix='hustly-application-draft:v1:';
+const draftAccount=handle=>draftPrefix+encodeURIComponent(handle)+':';
+const draftKey=(id,handle)=>draftAccount(handle)+id;
+function clearDraft(id,handle){
+ if(!handle)return;
+ try{sessionStorage.removeItem(draftKey(id,handle));}catch{/* Storage can be unavailable. */}
+}
+function clearAccountDrafts(handle){
+ if(!handle)return;
+ try{
+  for(let i=sessionStorage.length-1;i>=0;i--){const key=sessionStorage.key(i);if(key?.startsWith(draftAccount(handle)))sessionStorage.removeItem(key);}
+ }catch{/* Storage can be unavailable. */}
+}
+const limited=(v,n)=>typeof v==='string'?v.slice(0,n):'';
+function loadRegistrationDraft(id,handle){
+ if(!handle)return null;
+ let d;try{d=JSON.parse(sessionStorage.getItem(draftKey(id,handle))??'null');}catch{return null;}
+ if(!d||d.id!==id||d.account!==handle)return null;
+ const prompts=competitionQuestions();
+ const samePrompts=Array.isArray(d.prompts)&&d.prompts.length===prompts.length&&prompts.every((q,i)=>q===d.prompts[i]);
+ const members=Array.isArray(d.members)?d.members.slice(0,teamLimit()-1).map(x=>limited(x,100)):[];
+ const validMemberStep=members.length+1>=teamFloor()&&members.every(x=>x.trim());
+ const step=d.step==='questions'&&(!prompts.length||!validMemberStep)?'members':(['members','questions'].includes(d.step)?d.step:'team');
+ const team=limited(d.team,120),slogan=limited(d.slogan,55);
+ return {id,account:handle,step:team.trim()&&slogan.trim()?step:'team',team,slogan,note:limited(d.note,1000),members,
+  answers:samePrompts&&Array.isArray(d.answers)?d.answers.slice(0,prompts.length).map(x=>limited(x,900)):[],prompts};
+}
+function saveRegistrationDraft(){
+ const d=participantDraft;
+ if(!d||d.id!==eventId||d.account!==me)return;
+ try{sessionStorage.setItem(draftKey(d.id,d.account),JSON.stringify(d));}catch{/* In-memory Back/Next still works. */}
+}
+function captureRegistrationDraft(panel){
+ const d=participantDraft;
+ if(!d||d.id!==eventId||d.account!==me)return;
+ if(d.step==='team'){
+  for(const key of ['team','slogan','note']){const input=panel.querySelector('[name='+key+']');if(input)d[key]=input.value;}
+ }else if(d.step==='members'){
+  d.members=collectMemberInput(panel);
+ }else if(d.step==='questions'){
+  d.answers=[...panel.querySelectorAll('[name=answer]')].map(input=>input.value);
+ }
+ saveRegistrationDraft();
+}
 function memberInput(position,name=''){
  return '<div class="apply-member-card live-member-input" data-member-row><label>Thành viên '+position+' <input name="member" maxlength="100" required value="'+esc(name)+'" autocomplete="off"></label><button class="btn ghost" type="button" data-participant-action="remove">Xóa</button></div>';
 }
@@ -124,6 +172,7 @@ function renderRegistration(step){
  if(!eventInfo||!participantDraft||!panel||participantDraft.id!==eventId||participantDraft.account!==me)return;
  const d=participantDraft;
  d.step=step;
+ saveRegistrationDraft();
  const first=step==='team',memberStep=step==='members',qs=competitionQuestions();
  const steps=[['team','Đội của bạn'],['members','Thành viên đội'],...(qs.length?[['questions','Câu hỏi đăng ký']]:[])];
  const stepper='<div class="apply-steps" aria-label="Các bước đăng ký">'+steps.map(([k,label],i)=>'<span class="live-step '+(step===k?'active':'')+'" '+(step===k?'aria-current="step"':'')+'>'+String(i+1)+'. '+label+'</span>').join('')+'</div>';
@@ -158,11 +207,11 @@ function registrationDetails(registration){
 function urlLink(link){
  try{const u=new URL(link);if(u.protocol==='https:'&&!u.username&&!u.password)return '<a target="_blank" rel="noopener noreferrer" href="'+esc(u.href)+'">Mở bài nộp</a>';}catch{}return '';
 }
-function entryCard(e,owner){
+function entryCard(e,owner,canAdvance=true){
  if(!uuid.test(e.id))return '';
  const stage=statuses[e.status]??'';
  let next='';
- if(owner&&e.status==='registered')next='<form data-form="advance" data-entry="'+e.id+'">'+btn('Duyệt qua vòng')+'</form>';
+ if(owner&&canAdvance&&e.status==='registered')next='<form data-form="advance" data-entry="'+e.id+'">'+btn('Duyệt qua vòng')+'</form>';
  if(owner&&e.status==='submitted')next='<form class="stack" data-form="review" data-entry="'+e.id+'"><label>Nhận xét<textarea name="review" required maxlength="2000"></textarea></label>'+btn('Gửi nhận xét')+'</form>';
  return '<article class="card stack"><h3>'+esc(e.team)+'</h3><p>'+stage+'</p>'+(e.note?'<p class="live-description">'+esc(e.note)+'</p>':'')+registrationDetails(e.registration)+receiptLine(e.registration_receipt,'Biên nhận đăng ký')+urlLink(e.project_url)+(e.submission_filename&&uuid.test(eventId??'')?'<a href="'+base+'/'+eventId+'/entries/'+esc(e.id)+'/pdf" download>Tải PDF: '+esc(e.submission_filename)+'</a>':'')+receiptLine(e.submission_receipt,'Biên nhận nộp bài')+(e.review?'<p class="live-description">'+esc(e.review)+'</p>':'')+next+'</article>';
 }
@@ -236,17 +285,21 @@ async function screen(screenName,id,{replace=false,draftId=null}={}){
    eventInfo=c;
    if(participantDraft&&(participantDraft.id!==c.id||participantDraft.account!==me||state.entry))participantDraft=null;
    const timeline=await request(base+'/'+id+'/rounds').catch(()=>null);
+   if(mine!==pending)return;
    if(Array.isArray(timeline?.rounds))c.rounds=timeline.rounds;
    if(timeline?.event)c.meta=timeline.event;
+   const now=Date.now();
+   const canRegister=c.visibility==='published'&&now<c.registration_close&&now>=(c.registration_open??0);
+   if(me&&(state.owner||state.entry||!canRegister)){clearDraft(c.id,me);participantDraft=null;}
    let workflow='';
    if(state.owner){
     const d=await request(base+'/'+id+'/entries');engagementRoster=d.entries;
-    workflow='<div class="row"><a class="btn" href="'+route('org-manage',id)+'">Chỉnh sửa cuộc thi</a></div>'+(d.entries.map(e=>entryCard(e,true)).join('')||'<p class="muted">Chưa có đội đăng ký.</p>');
+    workflow='<div class="row"><a class="btn" href="'+route('org-manage',id)+'">Chỉnh sửa cuộc thi</a></div>'+(d.entries.map(e=>entryCard(e,true,c.visibility==='published')).join('')||'<p class="muted">Chưa có đội đăng ký.</p>');
     if(c.visibility==='published')workflow+='<form class="live-close-event" data-form="close">'+btn('Đóng cuộc thi')+'</form>';
    }else if(state.entry){
     workflow=entryCard(state.entry,false);
     if(state.entry.status==='advanced'&&c.visibility==='published'&&Date.now()<c.submission_close&&Date.now()>=(c.submission_open??0))workflow+=forms.submit(state.entry);
-   }else if(c.visibility==='published'&&Date.now()<c.registration_close&&Date.now()>=(c.registration_open??0))workflow=me?forms.register():'<button class="btn primary" data-view="login">Đăng nhập để đăng ký</button>';
+   }else if(canRegister)workflow=me?forms.register(!!loadRegistrationDraft(c.id,me)):'<button class="btn primary" data-view="login">Đăng nhập để đăng ký</button>';
    workflow+=await resultSections(id,state,engagementRoster);
    const [prizes,awards]=await Promise.all([request(base+'/'+id+'/prizes'),request(base+'/'+id+'/awards')]);
    const configured=Array.isArray(c.meta?.prizes)?c.meta.prizes:[];
@@ -259,7 +312,7 @@ async function screen(screenName,id,{replace=false,draftId=null}={}){
   }
   if(mine===pending){
    main.innerHTML='<div class="stack">'+html+'</div>';if(screenName==='home')setFeed();
-   if(screenName==='event'){HustlyEventView.mount(main);if(hash)requestAnimationFrame(()=>document.getElementById(hash.slice(1))?.scrollIntoView());}
+   if(screenName==='event'){applyTheme();HustlyEventView.mount(main);if(hash)requestAnimationFrame(()=>document.getElementById(hash.slice(1))?.scrollIntoView());}
    window.hustlyEngagement?.mounted({handle:me,eventId:screenName==='event'?id:null,roster:engagementRoster});
   }
  }catch(e){if(mine===pending){main.textContent='';msg.textContent=e.message;}}
@@ -282,16 +335,17 @@ document.addEventListener('click',async e=>{
   if(!panel||!eventInfo||eventInfo.id!==eventId||!me)return;
   const action=participantAction.dataset.participantAction;
   if(action==='start'){
-   participantDraft={id:eventId,account:me,team:'',slogan:'',note:'',members:[],step:'team'};
-   renderRegistration('team');
+   participantDraft=loadRegistrationDraft(eventId,me)??{id:eventId,account:me,team:'',slogan:'',note:'',members:[],answers:[],prompts:competitionQuestions(),step:'team'};
+   renderRegistration(participantDraft.step);
+  }else if(action==='cancel'){
+   clearDraft(eventId,me);participantDraft=null;panel.outerHTML=forms.register();document.querySelector('[data-participant-action=start]')?.focus();
   }else if(participantDraft&&participantDraft.id===eventId&&participantDraft.account===me){
-   if(action==='cancel'){participantDraft=null;panel.outerHTML=forms.register();document.querySelector('[data-participant-action=start]')?.focus();}
-   if(action==='back'){if(participantDraft.step==='questions'){participantDraft.answers=[...panel.querySelectorAll('[name=answer]')].map(x=>x.value);renderRegistration('members');}else{participantDraft.members=collectMemberInput(panel);renderRegistration('team');}}
+   if(action==='back'){captureRegistrationDraft(panel);renderRegistration(participantDraft.step==='questions'?'members':'team');}
    if(action==='add'&&panel.querySelectorAll('[name=member]').length<teamLimit()-1){
     panel.querySelector('[data-members-list]').insertAdjacentHTML('beforeend',memberInput(1));
-    updateMemberInput(panel);[...panel.querySelectorAll('[name=member]')].at(-1)?.focus();
+    updateMemberInput(panel);captureRegistrationDraft(panel);[...panel.querySelectorAll('[name=member]')].at(-1)?.focus();
    }
-   if(action==='remove'){participantAction.closest('[data-member-row]')?.remove();updateMemberInput(panel);panel.querySelector('[data-participant-action=add]')?.focus();}
+   if(action==='remove'){participantAction.closest('[data-member-row]')?.remove();updateMemberInput(panel);captureRegistrationDraft(panel);panel.querySelector('[data-participant-action=add]')?.focus();}
   }
   return;
  }
@@ -300,6 +354,8 @@ document.addEventListener('click',async e=>{
   const event=contestList.find(x=>x.id===quick.dataset.homeQuick);
   if(event&&HustlyDiscoveryView.openQuick(event,quick)){e.preventDefault();return;}
  }
+ const expand=e.target.closest('button[data-sidebar-more]');
+ if(expand){const open=expand.getAttribute('aria-expanded')!=='true';expand.setAttribute('aria-expanded',String(open));expand.textContent=open?'Thu gọn ↑':'Xem thêm →';expand.parentElement.querySelectorAll('[data-more-row]').forEach(row=>{row.hidden=!open});return;}
  const more=e.target.closest('button[data-page]');
  if(more){page=Number(more.dataset.page)||1;setFeed();syncDiscovery();return;}
  if(e.target.closest('button[data-reset-filters]')){selection.clear();page=1;document.querySelectorAll('[data-facet]').forEach(x=>{x.checked=false});setFeed();syncDiscovery();return;}
@@ -308,9 +364,13 @@ document.addEventListener('click',async e=>{
  if(reveal){const input=document.getElementById('live-password');if(input){const show=input.type==='password';input.type=show?'text':'password';reveal.setAttribute('aria-label',show?'Ẩn mật khẩu':'Hiện mật khẩu');reveal.setAttribute('aria-pressed',String(show));}return;}
  const b=e.target.closest('[data-view]');if(!b||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
  e.preventDefault();
- if(b.dataset.view==='logout'){try{await post('/api/logout');await screen('home');}catch(e){msg.textContent=e.message;}return;}
+ if(b.dataset.view==='logout'){const handle=me;try{await post('/api/logout');clearAccountDrafts(handle);participantDraft=null;await screen('home');}catch(e){msg.textContent=e.message;}return;}
  if(b.dataset.view==='login'&&current!=='signup')authReturn={name:current,id:eventId};
  screen(b.dataset.view);
+});
+document.addEventListener('input',e=>{
+ const panel=e.target.closest('#participant-register');
+ if(panel)captureRegistrationDraft(panel);
 });
 document.addEventListener('submit',async e=>{
  if(e.target.id==='live-search'){e.preventDefault();query=String(new FormData(e.target).get('q')??'').trim().slice(0,160);page=1;setFeed();syncDiscovery();return;}
@@ -328,7 +388,7 @@ document.addEventListener('submit',async e=>{
    for(const field of ['registrationClose','submissionClose'])data[field]=Date.parse(data[field]+'+07:00');
    const d=await post(base,data);await screen('event',d.id);msg.textContent='Đã đăng cuộc thi.';return;
   }
-  const actionEvent=eventId,api=base+'/'+actionEvent;
+  const actionEvent=eventId,api=base+'/'+actionEvent,actionAccount=me;
   if(action==='register-team'){
    if(!participantDraft||participantDraft.id!==eventId||participantDraft.account!==me)return;
    Object.assign(participantDraft,{team:data.team.trim(),slogan:data.slogan.trim(),note:data.note});
@@ -345,7 +405,8 @@ document.addEventListener('submit',async e=>{
    const answers=participantDraft.step==='questions'?fd.getAll('answer').map(x=>String(x).trim()):[];
    if(answers.some(x=>!x)){msg.textContent='Vui lòng trả lời đầy đủ câu hỏi đăng ký.';return;}
    await post(api+'/entries',{team,slogan,note,members,answers});
-   if(participantDraft?.id===actionEvent)participantDraft=null;
+   clearDraft(actionEvent,actionAccount);
+   if(participantDraft?.id===actionEvent&&participantDraft?.account===actionAccount)participantDraft=null;
   }
   if(action==='pdf'&&uuid.test(entry)){
    const f=data.pdf;
@@ -368,5 +429,9 @@ document.addEventListener('change',e=>{
  if(e.target.checked)selection.get(k).add(e.target.value);else selection.get(k).delete(e.target.value);
  page=1;setFeed();syncDiscovery();
 });
-addEventListener('popstate',initial);
+addEventListener('popstate',()=>{
+ const to=parseRoute(location.pathname);
+ if(current==='event'&&to?.name==='event'&&to.id===eventId&&main.querySelector('.live-event-shell'))return;
+ initial();
+});
 applyTheme();initial();

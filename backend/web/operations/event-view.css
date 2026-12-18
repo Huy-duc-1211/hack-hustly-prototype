@@ -12,7 +12,13 @@ body[data-screen=event] .live-header a:not(.primary),body[data-screen=event] .li
 .live-event-shell .event-section input,.live-event-shell .event-section label,.live-event-shell .event-section textarea{color:inherit}
 .live-event-shell .event-section:target,.live-event-shell #ev-workflow:focus-within{scroll-margin-top:18px}
 .live-event-shell [data-share-value]:not([hidden]){display:block;margin-top:.75rem;width:100%;color:#eee}
-.live-event-shell [data-event-copy-status]:empty{display:none}
+.live-event-shell [data-event-copy-status]:empty,.live-event-shell .event-share[hidden]{display:none}
+.live-event-shell .competition-footer nav{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.live-event-shell .competition-footer a{color:inherit;text-decoration:none}
+:root[data-theme=light] .live-event-shell .event-jump[data-event-jump] a{color:#5c5d64}
+:root[data-theme=light] .live-event-shell .event-jump[data-event-jump] a[aria-current]{color:#191919;border-bottom-color:#191919}
 @media(max-width:730px){.live-event-shell .event-jump[data-event-jump]{gap:17px}.live-event-shell .event-jump[data-event-jump] a{font-size:14px}}
 body[data-screen=event] #content.live-main{margin-top:0;padding-top:0}
 body[data-screen=event] .event-utility{padding-top:0;margin-top:0}
+
+body:not([data-screen=event]) .live-event-shell > .competition-footer{display:none}

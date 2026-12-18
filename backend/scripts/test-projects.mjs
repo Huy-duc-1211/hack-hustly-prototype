@@ -27,7 +27,7 @@ try{
  await req(root,422,{...draft,links:[{title:'Unsafe',url:'javascript:alert(1)'}]},owner);
  const [out]=await req(root,201,draft,owner), id=out.id, path=root+'/'+id;
  reopen();
- const [list]=await req(root,200);assert.equal(list.projects.length,1);assert.equal(list.projects[0].open_roles,1);assert.equal(list.projects[0].members,1);assert.ok(!Object.hasOwn(list.projects[0],'owner_id'));
+ const [list]=await req(root,200);assert.equal(list.projects.length,1);assert.equal(list.projects[0].open_roles,1);assert.equal(list.projects[0].role_names,'Designer');assert.equal(list.projects[0].viewer_application_status,null);assert.equal(list.projects[0].members,1);assert.ok(!Object.hasOwn(list.projects[0],'owner_id'));
  const [detail]=await req(path,200);assert.equal(detail.project.title,'Test Studio');assert.equal(detail.project.links[0].url,'https://example.com/brief');
  const roleId=detail.roles[0].id, payload={roleId,skills:['Figma'],note:'Practice',answers:['Thiết kế']};
  assert.ok(!Object.hasOwn(detail.project,'owner_id'));assert.deepEqual(detail.teammates,[]);
@@ -36,6 +36,8 @@ try{
  await req(path+'/applications',422,{...payload,answers:[]},one);
  await req(path+'/applications',422,{...payload,roleId:'fb28d836-af46-47d0-bf69-204a5bf00021'},one);
  const [a]=await req(path+'/applications',201,payload,one);
+ const [myList]=await req(root,200,undefined,one);assert.equal(myList.projects[0].viewer_application_status,'pending');
+ const [otherList]=await req(root,200,undefined,two);assert.equal(otherList.projects[0].viewer_application_status,null);
  const [b]=await req(path+'/applications',201,payload,two);
  await req(path+'/applications',409,payload,one);
  await req(path+'/applications',403,undefined,two);

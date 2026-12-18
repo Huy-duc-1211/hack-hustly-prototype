@@ -17,7 +17,21 @@
   return data;
  }
  let member=null,bellSequence=0,activeEvent=null,bellData={notifications:[],unread:0},bellLoading=false;
- const bellSlot=()=>document.getElementById('hh-engagement-bell');
+ let bellNode=null,bellHome=null;
+ function bellSlot(){
+  if(!bellNode){
+   bellNode=document.getElementById('hh-engagement-bell');
+   bellHome=bellNode?.parentElement;
+  }
+  return bellNode;
+ }
+ function mountBell(){
+  const slot=bellSlot();if(!slot)return null;
+  const toolbar=document.body.dataset.screen==='event'?document.querySelector('.live-event-toolbar > .row'):null;
+  const destination=toolbar??bellHome;
+  if(destination&&slot.parentElement!==destination)destination.append(slot);
+  return slot;
+ }
  const eventSlot=()=>document.querySelector('[data-hh-event-notices]');
  const errorMessage=e=>e?.message??'Không thực hiện được thao tác.';
  function makeBell(slot){
@@ -41,7 +55,7 @@
   count.hidden=!data.unread;count.textContent=data.unread>99?'99+':String(data.unread);
   summary.setAttribute('aria-label',data.unread?'Thông báo, '+data.unread+' chưa đọc':'Thông báo');
   all.hidden=!data.unread;
-  list.innerHTML=data.notifications.filter(n=>valid(n)&&parseId.test(n.competition_id??'')).map(n=>'<article class="hh-bell-item'+(n.unread?' is-unread':'')+'"><a class="hh-bell-event" href="/competitions/'+n.competition_id+'"><b>'+esc(n.title)+'</b><span>'+esc(n.competition_title)+'</span><small>'+esc(date(n.publish_at))+'</small></a>'+(n.unread?'<button type="button" class="btn ghost" data-inbox-read="'+n.id+'">Đã đọc</button>':'')+'</article>').join('')||'<p class="muted small">'+(bellLoading?'Đang tải…':'Chưa có thông báo.')+'</p>';
+  list.innerHTML=data.notifications.filter(n=>valid(n)&&parseId.test(n.competition_id??'')).map(n=>'<article class="hh-bell-item'+(n.unread?' is-unread':'')+'"><a class="hh-bell-event" href="/competitions/'+n.competition_id+'#ev-updates"><b>'+esc(n.title)+'</b><span>'+esc(n.competition_title)+'</span><small>'+esc(date(n.publish_at))+'</small></a>'+(n.unread?'<button type="button" class="btn ghost" data-inbox-read="'+n.id+'">Đã đọc</button>':'')+'</article>').join('')||'<p class="muted small">'+(bellLoading?'Đang tải…':'Chưa có thông báo.')+'</p>';
   list.querySelectorAll('[data-inbox-read]').forEach(button=>button.addEventListener('click',async ()=>{
    button.disabled=true;
    try{await http(inbox+'/'+button.dataset.inboxRead+'/read',{});await refreshBell();if(activeEvent)void refreshEvent(activeEvent);}
@@ -142,7 +156,7 @@
   }
  }
  const mounted=({handle,eventId,roster=[]}={})=>{
-  const slot=bellSlot(),changed=member!==(handle||null);
+  const slot=mountBell(),changed=member!==(handle||null);
   member=handle||null;
   if(changed){bellSequence++;bellData={notifications:[],unread:0};bellLoading=false;if(slot)slot.innerHTML='';}
   if(slot){

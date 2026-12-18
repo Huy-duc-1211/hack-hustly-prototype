@@ -25,7 +25,8 @@ const listShare=`p.id,p.title,p.description,p.project_type,p.duration,p.start_da
   (SELECT COUNT(*) FROM project_follows f WHERE f.project_id=p.id) AS followers,
   (SELECT COUNT(*) FROM project_applications a WHERE a.project_id=p.id AND a.status='accepted')+1 AS members,
   (SELECT COALESCE(SUM(r.seats),0) FROM project_roles r WHERE r.project_id=p.id)+1 AS capacity`;
-const listProjection=`SELECT ${listShare},${' '}
+const listProjection=`SELECT ${listShare},
+  (SELECT COALESCE(GROUP_CONCAT(r.name,' '),'') FROM project_roles r WHERE r.project_id=p.id) AS role_names,
   (SELECT COUNT(*) FROM project_roles r WHERE r.project_id=p.id AND r.seats>(SELECT COUNT(*) FROM project_applications a WHERE a.role_id=r.id AND a.status='accepted')) AS open_roles`;
 const roleList=`SELECT r.id,r.name,r.seats,r.skills,(SELECT COUNT(*) FROM project_applications a WHERE a.role_id=r.id AND a.status='accepted') AS filled
  FROM project_roles r WHERE r.project_id=? ORDER BY r.display_order ASC`;
@@ -67,7 +68,9 @@ export async function projectsApi(req,{db,user,readBody,json,err,cap,now=Date.no
  if(!['GET','POST'].includes(method))return err(405,'Phương thức không hỗ trợ.');
  if(method==='POST'&&req.headers.get('Origin')!==url.origin)return err(403,'Nguồn yêu cầu không hợp lệ.');
  if(path==='/api/projects'&&method==='GET'){
-  const rs=await db.prepare(`${listProjection} FROM projects p JOIN accounts o ON o.id=p.owner_id WHERE p.visibility='public' ORDER BY p.created_at DESC,p.id DESC LIMIT 100`).all();
+  const rs=await db.prepare(`${listProjection},
+   (SELECT a.status FROM project_applications a WHERE a.project_id=p.id AND a.applicant_id=?) AS viewer_application_status
+   FROM projects p JOIN accounts o ON o.id=p.owner_id WHERE p.visibility='public' ORDER BY p.created_at DESC,p.id DESC LIMIT 100`).bind(user?.id??null).all();
   return json({projects:rs.results});
  }
  if(path==='/api/projects'&&method==='POST'){

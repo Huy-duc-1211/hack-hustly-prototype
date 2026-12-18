@@ -234,6 +234,15 @@ try{
   await call(ep+'/pdf',404,{session:starter.session});
   console.log('PASS browser PDF upload, receipt and download: exact bytes, owner/entrance private, no anonymous or unrelated access');
  }
+ await admin.reload();
+ await wait(admin.getByRole('button',{name:'Đóng cuộc thi',exact:true}),'owner can close completed contest');
+ admin.once('dialog',d=>d.accept());
+ const [closeReply]=await Promise.all([admin.waitForResponse(r=>r.url().endsWith('/close')&&r.request().method()==='POST'),admin.getByRole('button',{name:'Đóng cuộc thi',exact:true}).click()]);
+ assert.equal(closeReply.status(),200);
+ await wait(admin.getByText('Đã kết thúc',{exact:true}).first(),'event closes');
+ await participant.goto(admin.url());
+ await wait(mainOf(participant).getByText('Local-only QA review',{exact:true}),'closed event keeps participant receipt and review visible');
+ console.log('PASS browser participant can reopen a closed contest and view the review');
  await participant.getByRole('button',{name:'Đăng xuất'}).click();
  await wait(participant.getByRole('link',{name:'Đăng nhập',exact:true}),'logout');
  assert.deepEqual(jsErrors,[],'browser must not produce unhandled script errors');

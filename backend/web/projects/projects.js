@@ -28,11 +28,17 @@ async function request(url,body){
  if(!r.ok||!data)throw Error(data?.error??'Không kết nối được máy chủ.');
  return data;
 }
-function announce(text,error=false){clearTimeout(noticeTimer);output.hidden=false;output.textContent=text;output.style.borderColor=error?'#c26172':'';noticeTimer=setTimeout(()=>{output.hidden=true;},4000);}
+function announce(text,error=false){
+ clearTimeout(noticeTimer);
+ const inline=dialog.querySelector('[data-project-modal-alert]'),target=dialog.open&&inline?inline:output;
+ if(target===inline)output.hidden=true;else if(inline)inline.hidden=true;
+ target.textContent=text;target.style.borderColor=error?'#c26172':'';target.hidden=false;
+ if(target===output)noticeTimer=setTimeout(()=>{output.hidden=true;},4000);
+}
 const option=(name,label,selected)=>'<option value="'+html(name)+'" '+(selected===name?'selected':'')+'>'+html(label)+'</option>';
 function projectCard(p,{owned=false,mine=false}={}){
  const title=html(p.title),detail=path(p.id),max=Math.max(1,count(p.capacity)),members=Math.max(1,count(p.members));
- return '<article class="project-entry">'+avatar(p.title)+'<div class="project-entry-main"><div class="project-entry-top"><h3><a class="project-title" href="'+detail+'">'+title+'</a>'+(owned?' '+chip('PHỤ TRÁCH','lead'):'')+'</h3><div class="project-badges">'+(p.visibility==='private'?chip('Riêng tư'):'')+chip(fmtStatus(p),p.status==='active'?'good':'')+chip(fmtRecruit(p),p.recruiting?'blue':'')+(mine?chip(applicationState[p.application_status]??''):'')+'</div></div><p class="project-byline">'+html(p.lead)+'</p><p class="project-summary">'+html(p.description)+'</p><div class="project-tags">'+chip(tMap[p.project_type]??'Khác')+chip(durationMap[p.duration]??p.duration,'secondary')+(mine&&p.applied_role?chip(p.applied_role):'')+'</div><div class="project-progress"><progress value="'+members+'" max="'+max+'" aria-label="Số thành viên"></progress><span>'+members+'/'+max+' thành viên · '+count(p.followers)+' người theo dõi</span></div></div><div class="project-entry-actions">'+link(detail,'Xem dự án')+(!mine&&!owned&&p.recruiting&&count(p.open_roles)>0?link(detail+'?apply=1','Ứng tuyển','project-control projects-apply-link'):'')+'</div></article>';
+ return '<article class="project-entry">'+avatar(p.title)+'<div class="project-entry-main"><div class="project-entry-top"><h3><a class="project-title" href="'+detail+'">'+title+'</a>'+(owned?' '+chip('PHỤ TRÁCH','lead'):'')+'</h3><div class="project-badges">'+(p.visibility==='private'?chip('Riêng tư'):'')+chip(fmtStatus(p),p.status==='active'?'good':'')+chip(fmtRecruit(p),p.recruiting?'blue':'')+(mine?chip(applicationState[p.application_status]??''):'')+'</div></div><p class="project-byline">'+html(p.lead)+'</p><p class="project-summary">'+html(p.description)+'</p><div class="project-tags">'+chip(tMap[p.project_type]??'Khác')+chip(durationMap[p.duration]??p.duration,'secondary')+(mine&&p.applied_role?chip(p.applied_role):'')+'</div><div class="project-progress"><progress value="'+members+'" max="'+max+'" aria-label="Số thành viên"></progress><span>'+members+'/'+max+' thành viên · '+count(p.followers)+' người theo dõi</span></div></div><div class="project-entry-actions">'+link(detail,'Xem dự án')+(!mine&&!owned&&p.lead!==me&&!p.viewer_application_status&&p.status==='active'&&p.recruiting&&count(p.open_roles)>0?link(detail+'?apply=1','Ứng tuyển','project-control projects-apply-link'):'')+'</div></article>';
 }
 function dropdown(name,values,selected,label){
  const len=selected.length;
@@ -41,7 +47,7 @@ function dropdown(name,values,selected,label){
 const metric=(n,label)=>'<div class="project-stat"><strong>'+n+'</strong><p>'+html(label)+'</p></div>';
 function results(){
  const term=filters.q.toLocaleLowerCase('vi');
- const rs=dataset.filter(p=>(!term||[p.title,p.description,p.lead,tMap[p.project_type]].join(' ').toLocaleLowerCase('vi').includes(term))
+ const rs=dataset.filter(p=>(!term||[p.title,p.description,p.lead,p.role_names,tMap[p.project_type]].join(' ').toLocaleLowerCase('vi').includes(term))
  &&(!filters.types.length||filters.types.includes(p.project_type))&&(!filters.durations.length||filters.durations.includes(p.duration))
  &&(!filters.recruit||(filters.recruit==='open')===!!p.recruiting)&&(!filters.status||filters.status===p.status));
  if(filters.sort==='follow')rs.sort((a,b)=>b.followers-a.followers||b.created_at-a.created_at);
@@ -79,7 +85,7 @@ function renderDetail(){
  const {project:p,roles,application,owner,followed,teammates,member}=current;
  const openRoles=roles.filter(r=>r.seats>r.filled);
  const canApply=!owner&&!application&&p.recruiting&&p.status==='active'&&openRoles.length;
- const offer=canApply?(me?button('apply','Ứng tuyển ngay',true):link(login(path(p.id)),'Đăng nhập để ứng tuyển')):'';
+ const offer=canApply?(me?button('apply','Ứng tuyển ngay',true):link(login(path(p.id)+'?apply=1'),'Đăng nhập để ứng tuyển')):'';
  const available=roles.map(r=>'<div class="project-role-fields"><b>'+html(r.name)+'</b><span>'+count(r.filled)+'/'+count(r.seats)+' đã nhận</span><div class="project-tags">'+r.skills.map(v=>chip(v)).join('')+'</div></div>').join('');
  const own=application?'<p>'+chip(applicationState[application.status])+' '+html(application.role)+'</p>'+(application.status==='pending'?'<form data-form="withdraw"><button class="btn" type="submit">Rút hồ sơ</button></form>':''):'';
  const team=()=>'<div class="p-member"><span>'+html(p.lead[0])+'</span><p><b>'+html(p.lead)+'</b><small>Phụ trách dự án</small></p></div>'+(member?teammates.map(m=>'<div class="p-member"><span>'+html(m.handle[0])+'</span><p><b>'+html(m.handle)+'</b><small>'+html(m.role)+'</small></p></div>').join(''):'');
@@ -99,7 +105,7 @@ async function refreshDetail(){
  renderDetail();
 }
 function modal(title,step,body){
- dialog.innerHTML='<header class="project-form-head"><div><h2>'+html(title)+'</h2><p>'+html(step)+'</p></div><button type="button" class="project-control" data-act="close" aria-label="Đóng">×</button></header>'+body;
+ dialog.innerHTML='<header class="project-form-head"><div><h2>'+html(title)+'</h2><p>'+html(step)+'</p></div><button type="button" class="project-control" data-act="close" aria-label="Đóng">×</button></header><p class="project-modal-alert" data-project-modal-alert role="status" aria-live="polite" hidden></p>'+body;
  dialog.setAttribute('aria-label',title);if(!dialog.open)dialog.showModal();
 }
 const input=(name,label,attrs='',value='')=>'<label>'+html(label)+'<input name="'+name+'" value="'+html(value)+'" '+attrs+'></label>';
@@ -158,7 +164,7 @@ async function init(){
    D.body.dataset.screen='project-detail';
    const [next,discussion]=await Promise.all([request(base+'/'+id),request(base+'/'+id+'/comments')]);
    current=next;comments=discussion.comments;D.title='hackHustly · '+next.project.title;renderDetail();
-   if(new URLSearchParams(location.search).get('apply')==='1'&&!next.owner&&!next.application&&next.project.recruiting&&next.roles.some(r=>r.seats>r.filled)){if(me)apply();else location.replace(login(path(id)));}
+   if(new URLSearchParams(location.search).get('apply')==='1'&&!next.owner&&!next.application&&next.project.recruiting&&next.roles.some(r=>r.seats>r.filled)){if(me)apply();else location.replace(login(path(id)+'?apply=1'));}
    return;
   }
   dataset=(await request(base)).projects;renderExplorer();

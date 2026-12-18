@@ -62,8 +62,8 @@ function createContent(v,{locked=false,editing=false}={}){
   field('teamMin','Số thành viên tối thiểu',String(v.teamMin??1),'type="number" min="1" max="10" '+(locked?'disabled':''))+
   field('teamMax','Số thành viên tối đa',String(v.teamMax??10),'type="number" min="1" max="10" '+(locked?'disabled':''))+'</div>'+
   '<label class="stack org-field"><span class="label">Câu hỏi đăng ký</span><textarea name="questions" maxlength="1030" '+(locked?'disabled':'')+'>'+esc((v.questions??[]).join('\n'))+'</textarea></label>','creator-team-section');
- const prizes=section('Giải thưởng','Thông tin các giải sẽ được hiển thị công khai.',v.prizes.map((x,i)=>'<div class="card creator-prize-card"><div class="titleline"><b>Giải '+(i+1)+'</b>'+btn('remove-prize:'+i,'×','icon','aria-label="Xóa giải '+(i+1)+'"')+'</div>'+field('prize-'+i+'-title','Tên giải',x.title,'maxlength="120" required')+area('prize-'+i+'-description','Mô tả giải',x.description,400)+'</div>').join('')+btn('add-prize','＋ Thêm giải'),'prize-fields');
- const contacts=section('Ban tổ chức','Chỉ nhập thông tin bạn có quyền công khai.',v.contacts.map((x,i)=>'<div class="card creator-contact-card"><div class="titleline"><b>Liên hệ '+(i+1)+'</b>'+btn('remove-contact:'+i,'×','icon','aria-label="Xóa liên hệ '+(i+1)+'"')+'</div>'+field('contact-'+i+'-name','Tên',x.name,'maxlength="100" required')+field('contact-'+i+'-role','Vai trò',x.role,'maxlength="80"')+field('contact-'+i+'-url','Trang liên hệ công khai',x.url,'type="url" maxlength="1024" placeholder="https://"')+'</div>').join('')+btn('add-contact','＋ Thêm liên hệ'));
+ const prizes=section('Giải thưởng','Thông tin các giải sẽ được hiển thị công khai.',v.prizes.map((x,i)=>'<div class="card creator-prize-card"><div class="titleline"><b>Giải '+(i+1)+'</b>'+btn('remove-prize:'+i,'×','icon','aria-label="Xóa giải '+(i+1)+'"')+'</div>'+field('prize-'+i+'-title','Tên giải',x.title,'maxlength="120" required')+area('prize-'+i+'-description','Mô tả giải',x.description,400)+'</div>').join('')+btn('add-prize',v.prizes.length>=8?'Đã đủ 8 giải':'＋ Thêm giải','',v.prizes.length>=8?'disabled':''),'prize-fields');
+ const contacts=section('Ban tổ chức','Chỉ nhập thông tin bạn có quyền công khai.',v.contacts.map((x,i)=>'<div class="card creator-contact-card"><div class="titleline"><b>Liên hệ '+(i+1)+'</b>'+btn('remove-contact:'+i,'×','icon','aria-label="Xóa liên hệ '+(i+1)+'"')+'</div>'+field('contact-'+i+'-name','Tên',x.name,'maxlength="100" required')+field('contact-'+i+'-role','Vai trò',x.role,'maxlength="80"')+field('contact-'+i+'-url','Trang liên hệ công khai',x.url,'type="url" maxlength="1024" placeholder="https://"')+'</div>').join('')+btn('add-contact',v.contacts.length>=8?'Đã đủ 8 liên hệ':'＋ Thêm liên hệ','',v.contacts.length>=8?'disabled':''));
  return basic+eligibility+registration+prizes+contacts;
 }
 function calendarContent(v,locked){
@@ -77,6 +77,7 @@ function mount(target,{mode='create',id=null,initialDraft=null}={}){
  document.body.dataset.screen='create';
  document.body.dataset.tab='overview';
  let draftId=null,revision=0,v=newDraft(),step=0,working=false,locked=false,drafts=[],notice='',error=false;
+ let savedSignature=JSON.stringify(v);
  const editing=mode==='edit'&&safeId(id);
  const saveNotice=(message,isError=false)=>{notice=message;error=isError;const n=app.querySelector('#org-status');if(n){n.textContent=message;n.classList.toggle('org-error',isError);n.setAttribute('role',isError?'alert':'status');}};
  const detachGuard=()=>!app.isConnected;
@@ -120,13 +121,19 @@ function mount(target,{mode='create',id=null,initialDraft=null}={}){
   if(!safeId(newId))return;
   const {draft}=await api('/api/organizer/drafts/'+newId);
   draftId=draft.id;revision=draft.revision;v={...newDraft(),...draft.configuration};
+  // Unselected API facets are null; native selects display them as empty strings.
+  for(const key of Object.keys(facetChoices))v[key]??='';
+  savedSignature=JSON.stringify(v);
   const url=new URL(location.href);url.searchParams.set('draft',draftId);
   history.replaceState(history.state,'',url.pathname+url.search);
   step=0;notice='Đã mở bản nháp.';error=false;render();
  }
  async function saveDraft(){
-  const data=await api('/api/organizer/drafts'+(draftId?'/'+draftId:''),{revision,configuration:v});
-  draftId=data.id;revision=data.revision;
+  // Capture the saved payload before sending, so edits typed while the request
+  // is pending don't get mistaken for data already persisted to this draft.
+  const signature=JSON.stringify(v);
+  const data=await api('/api/organizer/drafts'+(draftId?'/'+draftId:''),{revision,configuration:JSON.parse(signature)});
+  draftId=data.id;revision=data.revision;savedSignature=signature;
   const url=new URL(location.href);url.searchParams.set('draft',draftId);
   history.replaceState(history.state,'',url.pathname+url.search);
   return data;
@@ -161,9 +168,17 @@ function mount(target,{mode='create',id=null,initialDraft=null}={}){
   if(side)side.outerHTML=snapshot(v);
  });
  app.addEventListener('change',async e=>{
-  if(e.target.id==='org-draft-select'&&safeId(e.target.value)&&!working){
-   try{await loadDraft(e.target.value)}catch(error){saveNotice(error.message,true)}
+  const picker=e.target;
+  if(picker.id!=='org-draft-select')return;
+  const nextId=picker.value,previousId=draftId??'';
+  if(working||!safeId(nextId)||nextId===previousId){picker.value=previousId;return;}
+  capture();
+  if(JSON.stringify(v)!==savedSignature&&!window.confirm('Bạn có thay đổi chưa lưu. Bỏ thay đổi và mở bản nháp khác?')){
+   picker.value=previousId;return;
   }
+  working=true;app.inert=true;
+  try{await loadDraft(nextId)}catch(error){picker.value=previousId;saveNotice(error.message,true)}
+  finally{app.inert=false;working=false;}
  });
  app.addEventListener('submit',e=>{e.preventDefault();});
  app.addEventListener('click',async e=>{
@@ -207,7 +222,7 @@ function mount(target,{mode='create',id=null,initialDraft=null}={}){
     const result=await api('/api/organizer/drafts/'+draftId+'/publish',{revision});
     navigate('/competitions/'+result.id);return;
    }
-   await refreshDraftList();notice='Đã lưu bản nháp.';error=false;render();
+   await refreshDraftList();notice=JSON.stringify(v)===savedSignature?'Đã lưu bản nháp.':'Đã lưu bản nháp. Bạn có thay đổi mới chưa lưu.';error=false;render();
   }catch(e){saveNotice(e.message,true)}
   finally{working=false;button.disabled=false;}
  });

@@ -9,6 +9,17 @@
  const dateParts=t=>Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric'}).formatToParts(new Date(t)).map(p=>[p.type,p.value]));
  const links=[['about','Tổng quan'],['rounds','Vòng thi'],['prizes','Giải thưởng'],['organizers','Ban tổ chức'],['updates','Cập nhật']];
  const enabledIds=new Set(links.map(([id])=>id));
+ function highlightHash(root=document){
+   const nav=root.querySelector('[data-event-jump]');
+   if(!nav)return;
+   const hash=location.hash.slice(4);
+   const id=enabledIds.has(hash)?hash:hash?'':'about';
+   for(const a of nav.querySelectorAll('[data-event-section]')){
+     if(a.dataset.eventSection===id)a.setAttribute('aria-current','location');
+     else a.removeAttribute('aria-current');
+   }
+ }
+ addEventListener('hashchange',()=>highlightHash());
  const badge=(s,v='')=>'<span class="badge '+v+'">'+esc(s)+'</span>';
  const section=(id,title,content)=>'<section class="event-section" id="ev-'+id+'"><h2 tabindex="-1">'+title+'</h2>'+content+'</section>';
  const card=(content,cls='')=>'<section class="card '+cls+'">'+content+'</section>';
@@ -44,7 +55,7 @@
  }
  function render({state,competition:c,me,workflow=''}) {
    const now=Date.now(),availability=statuses(c,now),signedIn=!!me,owner=state.owner,entry=state.entry;
-   const crumbs='<div class="event-utility live-event-toolbar"><a class="navlink" href="/" data-view="home">← Quay lại hackHustly</a><div class="row">'+(signedIn?'<a class="navlink" href="/your-activities">Hoạt động</a><button class="navlink" type="button" data-view="logout">Đăng xuất</button>':'<a class="navlink" href="/login" data-view="login">Đăng nhập</a>')+'</div></div>';
+   const crumbs='<div class="event-utility live-event-toolbar"><a class="navlink" href="/" data-view="home">← Quay lại hackHustly</a><div class="row"><button type="button" class="head-icon" data-toggle-theme aria-label="Đổi giao diện sáng tối">☾</button>'+(signedIn?'<a class="navlink" href="/your-activities">Hoạt động</a><button class="navlink" type="button" data-view="logout">Đăng xuất</button>':'<a class="navlink" href="/login" data-view="login">Đăng nhập</a>')+'</div></div>';
    const shellTitle='<div class="event-title"><div class="event-swatch" aria-hidden="true"><span>'+esc(String(c.title??'').trim().slice(0,1).toUpperCase()||'H')+'</span></div><div>'+badge(availability.label,availability.open?'good':'event-ongoing')+'<h1>'+esc(c.title)+'</h1><p class="muted">'+esc(c.organization)+'</p></div></div>';
    const identity='<div class="event-contact"><span class="avatar" aria-hidden="true">'+esc(String(c.organization??'').trim().slice(0,1).toUpperCase()||'O')+'</span><span><b>'+esc(c.organization)+'</b><small>Ban tổ chức</small></span></div>';
    const nav='<nav class="event-jump" data-event-jump="event" aria-label="Các mục của cuộc thi">'+links.map(([key,label],i)=>'<a href="#ev-'+key+'" data-event-section="'+key+'"'+(i===0?' aria-current="location"':'')+'>'+label+'</a>').join('')+'</nav>';
@@ -60,24 +71,20 @@
    const cta=owner||entry||availability.open
      ?'<a href="#ev-workflow" class="btn primary">'+(owner?'Quản lý đội':entry?'Đội của bạn':signedIn?'Đăng ký':'Đăng ký')+'</a>' 
      :'<p class="small muted closed-hint">Bạn vẫn có thể xem thông tin và các vòng của cuộc thi.</p>';
-   const fields=[['Hạn đăng ký',dateTime(c.registration_close)],['Hạn nộp bài',dateTime(c.submission_close)],['Địa điểm',c.meta?.location],['Đối tượng',c.audience],['Loại cuộc thi',c.competition_type],['Danh mục',c.category]].filter(([,v])=>v).map(([name,value])=>'<dt>'+name+'</dt><dd>'+esc(value)+'</dd>').join('');
+   const teamRange=Number.isInteger(c.meta?.teamMin)&&Number.isInteger(c.meta?.teamMax)?c.meta.teamMin+' – '+c.meta.teamMax:'';
+   const fields=[['Quy mô đội',teamRange],['Hạn đăng ký',dateTime(c.registration_close)],['Hạn nộp bài',dateTime(c.submission_close)],['Địa điểm',c.meta?.location],['Đối tượng',c.audience],['Loại cuộc thi',c.competition_type],['Danh mục',c.category]].filter(([,v])=>v).map(([name,value])=>'<dt>'+name+'</dt><dd>'+esc(value)+'</dd>').join('');
    const registration=card(when+'<div class="stack tight">'+cta+'</div><div class="divider"></div><dl>'+fields+'</dl>','registration-side'+(availability.open?'':' event-closed'));
-   const share=card('<div class="titleline"><span class="share-link-icon" aria-hidden="true">↗</span><span class="small muted">Chia sẻ đường dẫn để bạn bè tìm thấy cuộc thi này.</span></div><button type="button" class="btn primary" data-copy-live-event>Sao chép liên kết</button><input type="text" data-share-value hidden readonly aria-label="Đường dẫn cuộc thi"><p class="small muted" data-event-copy-status role="status"></p>','event-share');
-   return '<div class="event-page live-event-shell">'+crumbs+shellTitle+'<div class="event-layout"><div class="event-main">'+nav+overview+schedule+prizes+contact+updates+actions+'</div><aside class="event-aside stack">'+registration+share+'</aside></div></div>';
+   const share=card('<div class="titleline"><span class="share-link-icon" aria-hidden="true">↗</span><span class="small muted">Chia sẻ đường dẫn để bạn bè tìm thấy cuộc thi này.</span><button type="button" class="head-icon" data-dismiss-live-share aria-label="Ẩn chia sẻ">×</button></div><button type="button" class="btn primary" data-copy-live-event>Sao chép liên kết</button><input type="text" data-share-value hidden readonly aria-label="Đường dẫn cuộc thi"><p class="small muted" data-event-copy-status role="status"></p>','event-share');
+   const footer='<footer class="competition-footer"><a class="live-logo" href="/">hack<span>Hustly</span></a><nav aria-label="Điều hướng chân trang cuộc thi"><a href="/">Cuộc thi</a><a href="/projects">Dự án</a><a href="/your-activities">Hoạt động</a></nav></footer>';
+   return '<div class="event-page live-event-shell">'+crumbs+shellTitle+'<div class="event-layout"><div class="event-main">'+nav+overview+schedule+prizes+contact+updates+actions+'</div><aside class="event-aside stack">'+registration+share+'</aside></div>'+footer+'</div>';
  }
  function mount(root){
    const shell=root.querySelector('.live-event-shell');if(!shell)return;
-   const nav=shell.querySelector('[data-event-jump]');
-   const active=id=>{
-    if(!enabledIds.has(id))return;
-    for(const a of nav.querySelectorAll('[data-event-section]')){
-     if(a.dataset.eventSection===id)a.setAttribute('aria-current','location');
-     else a.removeAttribute('aria-current');
-    }
-   };
-   const focusHash=()=>{const id=location.hash.slice(4);if(enabledIds.has(id))active(id);};
-   focusHash();
-   nav.addEventListener('click',e=>{const a=e.target.closest('[data-event-section]');if(a)active(a.dataset.eventSection);});
+   highlightHash(shell);
+   shell.querySelector('[data-dismiss-live-share]').addEventListener('click',()=>{
+    shell.querySelector('.event-share').hidden=true;
+    shell.querySelector('.registration-side a, .event-utility a')?.focus();
+   });
    shell.querySelector('[data-copy-live-event]').addEventListener('click',async()=>{
     const url=new URL(location.pathname,location.origin).href,input=shell.querySelector('[data-share-value]'),status=shell.querySelector('[data-event-copy-status]');
     try{

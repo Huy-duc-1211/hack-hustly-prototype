@@ -59,6 +59,9 @@ body[data-screen=home] .live-header{min-height:64px;padding-top:.55rem;padding-b
 .live-quick-links{padding:0;margin:0;list-style:none;display:grid;gap:.7rem}.live-quick-links a{color:inherit;text-decoration:none}
 :root[data-theme=light] body[data-screen=home] .live-header a:not(.primary),:root[data-theme=light] body[data-screen=home] .live-footer a,:root[data-theme=light] body[data-screen=home] .homegrid .home-listcard,:root[data-theme=light] body[data-screen=home] .homegrid .home-trendrow,:root[data-theme=light] body[data-screen=home] .homegrid .home-grid-cards .card,:root[data-theme=light] body[data-screen=home] .home-sidebar .card,:root[data-theme=light] body[data-screen=home] #q-live{color:#222840}
 body[data-screen=event] .live-header{display:none}
+.live-footer{flex-wrap:wrap}
+.live-footer nav{display:flex;flex-wrap:wrap;align-items:center;gap:1rem}
+.live-footer nav a{font-weight:500}
 .live-event-toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
 @media(max-width:760px){
  body[data-screen=home] .live-header{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.26rem .48rem;align-items:center;min-height:94px;padding:.4rem .6rem}

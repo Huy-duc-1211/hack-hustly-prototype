@@ -50,7 +50,7 @@ const stableCalendar=(old,current)=>{
  if(!old||old.start!==current.start||old.close!==current.close||old.submit!==current.submit||old.rounds.length!==current.rounds.length)return false;
  return old.rounds.every((r,i)=>{const n=current.rounds[i];return n.id===r.id&&n.start===r.starts_at&&n.end===r.ends_at&&n.kind===r.submission_kind});
 };
-function clean(v,{draft=false,now,current=null}={}){
+function clean(v,{draft=false,now,current=null,previousPrizes=null}={}){
  if(!object(v))bad('Thiếu cấu hình cuộc thi.');
  const details={
   title:text(v.title,160,'Tên cuộc thi',!draft),
@@ -77,6 +77,9 @@ function clean(v,{draft=false,now,current=null}={}){
   title:text(x.title,120,'Tên giải thưởng',!draft),
   description:text(x.description,400,'Mô tả giải thưởng')
  }));
+ const prizeNames=details.prizes.map(x=>x.title.normalize('NFKC').toLowerCase()).filter(Boolean);
+ // Allow unrelated edits to old records whose prize list was already duplicated.
+ if(new Set(prizeNames).size!==prizeNames.length&&JSON.stringify(previousPrizes)!==JSON.stringify(details.prizes))bad('Tên giải thưởng không được trùng nhau.');
  details.contacts=optionalList(v.contacts,8,'Danh sách liên hệ').map(x=>({
   name:text(x.name,100,'Tên liên hệ',!draft),
   role:text(x.role,80,'Vai trò liên hệ'),
@@ -156,22 +159,41 @@ async function editCompetition({db,user,now,req,json,err,readBody,cap},c,meta,st
  const input=await readBody(req), revision=rev(input.revision);
  if(revision!==(meta?.revision??0))return err(409,'Dữ liệu đã đổi ở một thiết bị khác. Hãy tải lại.');
  const current={start:meta?.registration_opens_at??0,close:c.registration_close,submit:c.submission_close,rounds:stored.length?stored:[defaultRound(c)]};
- const d=clean(input.configuration,{now,current});
- if(d.rounds.some(r=>r.id&&!current.rounds.some(x=>x.id===r.id)))return err(422,'Có vòng thi không thuộc cuộc thi này.');
  const oldForm=jsonObject(meta?.configuration);
+ const oldPrizes=Array.isArray(oldForm.prizes)?oldForm.prizes:[];
+ const d=clean(input.configuration,{now,current,previousPrizes:oldPrizes});
+ if(d.rounds.some(r=>r.id&&!current.rounds.some(x=>x.id===r.id)))return err(422,'Có vòng thi không thuộc cuộc thi này.');
  const formUnchanged=(oldForm.teamMin??1)===d.teamMin&&(oldForm.teamMax??10)===d.teamMax&&JSON.stringify(oldForm.questions??[])===JSON.stringify(d.questions);
  const calendarUnchanged=stableCalendar(current,d)&&formUnchanged;
  if(!calendarUnchanged&&(await count(db,c.id))?.has_entries)return err(409,'Không thể đổi lịch, quy mô đội hoặc câu hỏi sau khi đã có đội đăng ký.');
+ const prizesChanged=JSON.stringify(oldPrizes)!==JSON.stringify(d.prizes);
+ const previousTitles=new Set(oldPrizes.map(p=>p.title));
+ const newTitles=new Set(d.prizes.map(p=>p.title));
+ const introduced=[...newTitles].filter(t=>!previousTitles.has(t));
+ const removed=[...previousTitles].filter(t=>typeof t==='string'&&!newTitles.has(t));
+ const marked=removed.map(()=>'?').join(',');
+ const freeze='SELECT 1 FROM competition_result_release WHERE competition_id=?';
+ const assigned=`SELECT 1 FROM competition_awards a JOIN competition_prizes p ON p.id=a.prize_id WHERE a.competition_id=? AND p.title IN (${marked})`;
+ if(prizesChanged&&await db.prepare(freeze).bind(c.id).first())return err(409,'Không thể đổi giải thưởng sau khi đã công bố kết quả.');
+ if(removed.length&&await db.prepare(assigned).bind(c.id,...removed).first())return err(409,'Không thể xóa hoặc đổi tên giải đã gán cho đội.');
+ // Existing normalized rows for new wizard titles belong to the separate award form.
+ // Check again in the first atomic statement in case that form just created a prize.
+ const standalone=`SELECT 1 FROM competition_prizes WHERE competition_id=? AND title IN (${introduced.map(()=>'?').join(',')})`;
+ const existsStandalone=()=>introduced.length>0&&db.prepare(standalone).bind(c.id,...introduced).first();
+ const standaloneConflict=()=>err(409,'Tên giải đã tồn tại ở mục Giải thưởng và kết quả. Hãy dùng tên khác.');
+ if(await existsStandalone())return standaloneConflict();
+ const prizeGuards=(prizesChanged?' AND NOT EXISTS ('+freeze+')':'')+(removed.length?' AND NOT EXISTS ('+assigned+')':'')+(introduced.length?' AND NOT EXISTS ('+standalone+')':'');
+ const prizeParams=[...(prizesChanged?[c.id]:[]),...(removed.length?[c.id,...removed]:[]),...(introduced.length?[c.id,...introduced]:[])];
  const key=crypto.randomUUID(), g='SELECT 1 FROM competition_organizer WHERE competition_id=? AND write_key=?';
  const gArgs=[c.id,key];
  const guardedEntryCheck=calendarUnchanged?'':' AND NOT EXISTS (SELECT 1 FROM entries WHERE competition_id=competitions.id)';
  const statements=[
   db.prepare(`INSERT INTO competition_organizer(competition_id,registration_opens_at,configuration,revision,write_key,updated_at)
     SELECT id,?,?,1,?,? FROM competitions WHERE id=? AND owner_id=? AND visibility='published'${guardedEntryCheck}
-    AND (COALESCE((SELECT revision FROM competition_organizer WHERE competition_id=competitions.id),0)=?)
+    AND (COALESCE((SELECT revision FROM competition_organizer WHERE competition_id=competitions.id),0)=?)${prizeGuards}
     ON CONFLICT(competition_id) DO UPDATE SET registration_opens_at=excluded.registration_opens_at,configuration=excluded.configuration,
       revision=competition_organizer.revision+1,write_key=excluded.write_key,updated_at=excluded.updated_at
-    WHERE competition_organizer.revision=?`).bind(d.start,JSON.stringify(metadata(d)),key,now,c.id,user.id,revision,revision),
+    WHERE competition_organizer.revision=?`).bind(d.start,JSON.stringify(metadata(d)),key,now,c.id,user.id,revision,...prizeParams,revision),
   db.prepare(`UPDATE competitions SET title=?,organization=?,description=?,registration_close=?,submission_close=?,
     competition_type=?,category=?,organizer_type=?,audience=? WHERE id=? AND owner_id=? AND EXISTS (${g})`)
    .bind(d.title,d.organization,d.description,d.close,d.submit,...Object.keys(facetOptions).map(k=>d[k]),c.id,user.id,...gArgs),
@@ -187,10 +209,12 @@ async function editCompetition({db,user,now,req,json,err,readBody,cap},c,meta,st
    .bind(r.id??crypto.randomUUID(),c.id,i+1,r.name,r.description,r.start,r.end,r.kind,...gArgs));
  }
  statements.push(db.prepare(`DELETE FROM competition_rounds WHERE competition_id=? AND position>=101 AND EXISTS (${g})`).bind(c.id,...gArgs));
+ if(removed.length)statements.push(db.prepare(`DELETE FROM competition_prizes WHERE competition_id=? AND title IN (${marked}) AND EXISTS (${g}) AND NOT EXISTS (SELECT 1 FROM competition_awards WHERE prize_id=competition_prizes.id)`).bind(c.id,...removed,...gArgs));
  for(const prize of d.prizes)statements.push(db.prepare("INSERT INTO competition_prizes(id,competition_id,title,details,created_at) SELECT ?,?,?,?,? WHERE EXISTS ("+g+") AND NOT EXISTS (SELECT 1 FROM competition_result_release WHERE competition_id=?) ON CONFLICT(competition_id,title) DO UPDATE SET details=excluded.details").bind(crypto.randomUUID(),c.id,prize.title,prize.description,now,...gArgs,c.id));
 
  const r=await db.batch(statements);
- return resultChanged(r[0])?json({ok:true,revision:revision+1}):err(409,'Dữ liệu đã đổi hoặc vừa có đội đăng ký. Hãy tải lại.');
+ if(resultChanged(r[0]))return json({ok:true,revision:revision+1});
+ return await existsStandalone()?standaloneConflict():err(409,'Dữ liệu đã đổi hoặc vừa có đội đăng ký. Hãy tải lại.');
 }
 export async function handleOrganizer(args){
  const {db,user,now,p,verb,req,json,err,readBody,cap}=args;

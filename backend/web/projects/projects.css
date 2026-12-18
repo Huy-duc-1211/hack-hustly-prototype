@@ -17,6 +17,7 @@
 .project-choice summary,.project-choice button{cursor:pointer}
 #projects-modal{max-height:calc(100dvh - 32px);overflow:auto;border:1px solid #363945}
 #projects-modal::backdrop{background:#0b0b11bc}
+#projects-modal .project-modal-alert{margin:12px 18px 0;padding:8px 12px;border:1px solid #49516b;border-radius:8px;background:#292c3a;color:var(--ink);overflow-wrap:anywhere}
 #projects-modal label{display:block}
 #projects-modal label :is(input,textarea,select){width:100%}
 #projects-modal .project-form input,#projects-modal .project-form textarea,#projects-modal .project-form select,.project-detail-shell input,.project-detail-shell select{color:var(--ink);background:var(--panel,#242630)}

@@ -1,6 +1,6 @@
 # Web cuộc thi: API và dữ liệu dùng chung
 
-Bản này dùng giao diện prototype v47 trong `prototype/` và thêm mục **Cuộc thi dùng chung** trên cùng website. Dữ liệu ở mục này nằm trong D1, không cần dùng cùng trình duyệt. Sự kiện mẫu trong prototype vẫn là mô phỏng, không liên thông tới Hustlyspace.
+Trang chủ, đăng nhập, đăng cuộc thi, chi tiết cuộc thi và hoạt động là các trang chính của hackHustly. Tất cả dùng D1. Vai trò gắn với từng cuộc thi: người tạo là ban tổ chức, người đăng ký là thí sinh. Không có tuyển vai cố định khi mở tài khoản. Mã prototype chỉ dùng làm tài nguyên giao diện, không được xuất bản trong bản này.
 
 Luồng hiện có: tạo tài khoản; đăng cuộc thi; đăng ký theo đội; BTC duyệt qua vòng; đội nộp link HTTPS; BTC nhận xét; đội xem kết quả và nhận xét. Phân quyền và deadline được kiểm tra phía API. Chưa có upload file, phân quyền giám khảo riêng, email/chứng nhận, hay AI thật. Không nhập hồ sơ hoặc tài liệu nhạy cảm khi triển khai thử.
 
@@ -22,6 +22,6 @@ Bài test mở lại cùng một cơ sở dữ liệu, dùng ba tài khoản đ�
 3. Trong build variables, đặt `HUSTLY_D1_DATABASE_ID` bằng UUID vừa tạo. Trong runtime secrets, đặt `AUTH_PEPPER` là chuỗi ngẫu nhiên tối thiểu 32 ký tự. Không commit giá trị secret. Phải giữ secret ổn định trên các lần deploy.
 4. Nếu nhập UUID trực tiếp trong lệnh build thay vì build variable, thêm `HUSTLY_D1_DATABASE_ID=<uuid>` ngay trước lệnh `node scripts/build.mjs`. Build command: `node scripts/test-api.mjs && node scripts/build.mjs`
 5. Deploy command: `npx --yes wrangler@4 d1 migrations apply DB --remote --config wrangler.generated.json && npx --yes wrangler@4 deploy --config wrangler.generated.json`
-6. Kiểm tra URL Worker: `/api/health` trả `{"ok":true}`; mở `/operations/` và kiểm tra tạo một cuộc thi thử, tiến hành luồng bằng hai tài khoản khác nhau. Không quảng bá URL trước khi kiểm tra xong.
+6. Kiểm tra URL Worker: `/api/health` trả `{"ok":true}`; mở `/` và `/login` và kiểm tra tạo một cuộc thi thử, tiến hành luồng bằng hai tài khoản khác nhau. Không quảng bá URL trước khi kiểm tra xong.
 
 Hướng dẫn [kết nối GitHub trong Cloudflare Workers](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/) và [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/).

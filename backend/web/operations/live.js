@@ -5,17 +5,42 @@ const fmt=t=>new Date(t).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
 const statuses={registered:'Đã đăng ký',advanced:'Qua vòng',submitted:'Đã nộp bài',reviewed:'Đã nhận xét'};
 const uuid=/^[0-9a-f-]{36}$/;
 const base='/api/competitions';
+const paths={home:'/',login:'/login',signup:'/signup',mine:'/your-activities',create:'/create-competition'};
+const route=(name,id)=>name==='event'&&uuid.test(id??'')?'/competitions/'+id:(paths[name]??'/');
+function parseRoute(path){
+ if(typeof path!=='string')return null;
+ path=path.replace(/\/$/,'')||'/';
+ const event=path.match(/^\/competitions\/([a-f0-9-]{36})$/);
+ if(event)return {name:'event',id:event[1]};
+ const row=Object.entries(paths).find(([,value])=>value===path);
+ return row?{name:row[0],id:null}:null;
+}
+function readReturn(){
+ const next=parseRoute(new URLSearchParams(location.search).get('next'));
+ return next&&['event','mine','create','home'].includes(next.name)?next:null;
+}
+let contestList=[],query='',filter='all';
 let me=null,current='home',eventId=null,pending=0,authReturn=null;
 const post=(path,body={})=>request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 async function request(path,opts){
  const r=await fetch(path,{credentials:'same-origin',...opts});const d=await r.json().catch(()=>null);
  if(!r.ok||!d)throw Error(d?.error??'Không kết nối được máy chủ.');return d;
 }
-const link=c=>uuid.test(c.id)&&'<a class="btn" href="?id='+c.id+'">Xem cuộc thi</a>';
+const link=c=>uuid.test(c.id)&&'<a class="btn" href="'+route('event',c.id)+'">Xem cuộc thi</a>';
 const title=(h,p='')=>'<h1>'+h+'</h1>'+(p?'<p class="muted">'+p+'</p>':'');
 const field=(n,l,attrs)=>'<label>'+l+'<input name="'+n+'" '+attrs+'></label>';
 const btn=(label)=>'<button class="btn primary" type="submit">'+label+'</button>';
-const brief=c=>'<article class="card stack"><h2>'+esc(c.title)+'</h2><p>'+esc(c.organization)+'</p>'+(c.status?'<p>'+statuses[c.status]+'</p>':'')+(link(c)||'')+'</article>';
+const brief=c=>'<article class="card stack live-contest"><div class="live-card-head"><div class="live-trophy" aria-hidden="true">✦</div><div><h2>'+esc(c.title)+'</h2><p class="muted small">'+esc(c.organization)+'</p></div></div>'+(c.description?'<p class="live-excerpt">'+esc(c.description)+'</p>':'')+(c.status?'<p class="live-tag">'+statuses[c.status]+'</p>':'')+(c.registration_close?'<p class="live-tag">'+(Date.now()<c.registration_close?'Đang mở đăng ký':'Đã hết hạn đăng ký')+'</p>':'')+(link(c)||'')+'</article>';
+function setFeed(){
+ const target=document.querySelector('#live-cards');if(!target)return;
+ const now=Date.now(),search=query.toLocaleLowerCase('vi');
+ const rows=contestList.filter(c=>(!search||[c.title,c.organization,c.description].some(x=>String(x??'').toLocaleLowerCase('vi').includes(search)))&&(filter==='all'||(filter==='open'?now<c.registration_close:now>=c.registration_close)));
+ target.innerHTML=rows.map(brief).join('')||'<div class="card stack"><p>Không có cuộc thi phù hợp.</p></div>';
+}
+function home(){
+ const open=contestList.filter(c=>Date.now()<c.registration_close).sort((a,b)=>a.registration_close-b.registration_close).slice(0,3);
+ return '<div class="live-home-heading"><h1>Khám phá cuộc thi</h1><form id="live-search" role="search"><label class="sr-live" for="q-live">Tìm kiếm cuộc thi</label><input id="q-live" type="search" name="q" placeholder="Tìm cuộc thi hoặc ban tổ chức" value="'+esc(query)+'"><button class="btn primary" type="submit">Tìm kiếm</button></form></div><div class="live-home-grid"><aside class="card stack live-filters"><h2>Bộ lọc</h2><label>Trạng thái<select id="status-live" aria-label="Trạng thái"><option value="all"'+(filter==='all'?' selected':'')+'>Tất cả</option><option value="open"'+(filter==='open'?' selected':'')+'>Đang mở đăng ký</option><option value="closed"'+(filter==='closed'?' selected':'')+'>Đã hết hạn đăng ký</option></select></label></aside><section id="live-cards" class="stack" aria-label="Danh sách cuộc thi"></section><aside class="card stack live-deadlines"><h2>Hạn nộp sắp tới</h2>'+(open.length?open.map(c=>'<div><a href="'+route('event',c.id)+'">'+esc(c.title)+'</a><p class="small muted">'+fmt(c.registration_close)+'</p></div>').join(''):'<p>Chưa có hạn sắp tới.</p>')+'</aside></div>';
+}
 const forms={
   auth:(signup)=>{
    const mode=signup?'signup':'login', heading=signup?'Tạo tài khoản':'Đăng nhập';
@@ -38,12 +63,14 @@ function entryCard(e,owner){
 }
 async function screen(screenName,id,{replace=false}={}){
  const mine=++pending;current=screenName;eventId=id??null;msg.textContent='';
- const path=screenName==='event'?'?id='+id:screenName==='home'?location.pathname:'?view='+screenName;
- if(replace)history.replaceState(null,'',path);else if(path!==location.search&&path!==location.pathname)history.pushState(null,'',path);else if(screenName==='home'&&location.search)history.pushState(null,'',path);
+ const isAuth=screenName==='login'||screenName==='signup';
+ const next=isAuth&&authReturn?new URLSearchParams({next:route(authReturn.name,authReturn.id)}).toString():'';
+ const path=route(screenName,id)+(next?'?'+next:'');
+ if(replace)history.replaceState(null,'',path);else if(path!==location.pathname+location.search)history.pushState(null,'',path);
  try{
   me=(await request('/api/me')).handle;
   if(mine!==pending)return;
-  account.innerHTML=me?'<div class="live-row"><span>'+esc(me)+'</span><button class="btn" data-view="logout">Đăng xuất</button></div>':'<button class="btn" data-view="login">Đăng nhập</button>';
+  account.innerHTML=me?'<div class="live-row"><a class="live-handle" href="/your-activities" data-view="mine">'+esc(me)+'</a><button class="btn" data-view="logout">Đăng xuất</button></div>':'<a class="btn" href="/login" data-view="login">Đăng nhập</a>';
   let html='';
   if(screenName==='login'||screenName==='signup'){document.title='hackHustly · '+(screenName==='signup'?'Tạo tài khoản':'Đăng nhập');html=forms.auth(screenName==='signup');}
   else document.title='hackHustly · Cuộc thi';
@@ -52,8 +79,7 @@ async function screen(screenName,id,{replace=false}={}){
    if(!me)html=title('Hoạt động')+'<button class="btn primary" data-view="login">Đăng nhập để tiếp tục</button>';
    else{const d=await request('/api/mine');html=title('Hoạt động')+'<h2>Cuộc thi bạn tổ chức</h2><div class="live-grid">'+(d.organized.map(brief).join('')||'<p>Chưa có cuộc thi.</p>')+'</div><h2>Cuộc thi bạn tham gia</h2><div class="live-grid">'+(d.enrolled.map(brief).join('')||'<p>Chưa đăng ký cuộc thi.</p>')+'</div>';}
   }else if(screenName==='event'&&uuid.test(id)){
-   const all=(await request(base)).competitions;
-   const state=me?await request(base+'/'+id):{competition:all.find(x=>x.id===id)};
+   const state=await request(base+'/'+id);
    const c=state.competition;if(!c)throw Error('Không tìm thấy cuộc thi.');
    html=title(esc(c.title),esc(c.organization))+'<section class="card stack"><p class="live-description">'+esc(c.description)+'</p><p>Hạn đăng ký: '+fmt(c.registration_close)+'</p><p>Hạn nộp: '+fmt(c.submission_close)+'</p></section>';
    if(state.owner){
@@ -65,26 +91,27 @@ async function screen(screenName,id,{replace=false}={}){
     if(state.entry.status==='advanced'&&c.visibility==='published'&&Date.now()<c.submission_close)html+=forms.submit(state.entry);
    }else if(c.visibility==='published'&&Date.now()<c.registration_close)html+=me?forms.register():'<button class="btn primary" data-view="login">Đăng nhập để đăng ký</button>';
   }else if(screenName!=='login'&&screenName!=='signup'){
-   const d=await request(base);
-   html=title('Cuộc thi','Khám phá cuộc thi đang mở đăng ký.')+'<div class="live-grid">'+(d.competitions.map(brief).join('')||'<p>Chưa có cuộc thi được đăng.</p>')+'</div>';
+   const d=await request(base);contestList=d.competitions;html=home();
   }
-  if(mine===pending)main.innerHTML='<div class="stack">'+html+'</div>';
+  if(mine===pending){main.innerHTML='<div class="stack">'+html+'</div>';if(screenName==='home')setFeed();}
  }catch(e){if(mine===pending){main.textContent='';msg.textContent=e.message;}}
 }
 function initial(){
- const q=new URLSearchParams(location.search),id=q.get('id'),v=q.get('view');
- if(uuid.test(id??''))return screen('event',id,{replace:true});
- screen(['login','signup','mine','create'].includes(v)?v:'home',null,{replace:true});
+ const currentRoute=parseRoute(location.pathname)??{name:'home',id:null};
+ authReturn=readReturn();
+ screen(currentRoute.name,currentRoute.id,{replace:true});
 }
 document.addEventListener('click',async e=>{
  const reveal=e.target.closest('button[data-action=reveal-password]');
  if(reveal){const input=document.getElementById('live-password');if(input){const show=input.type==='password';input.type=show?'text':'password';reveal.textContent=show?'Ẩn mật khẩu':'Hiện mật khẩu';}return;}
- const b=e.target.closest('button[data-view]');if(!b)return;
+ const b=e.target.closest('[data-view]');if(!b||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+ e.preventDefault();
  if(b.dataset.view==='logout'){try{await post('/api/logout');await screen('home');}catch(e){msg.textContent=e.message;}return;}
  if(b.dataset.view==='login'&&current!=='signup')authReturn={name:current,id:eventId};
  screen(b.dataset.view);
 });
 document.addEventListener('submit',async e=>{
+ if(e.target.id==='live-search'){e.preventDefault();query=String(new FormData(e.target).get('q')??'').trim();setFeed();return;}
  const form=e.target.closest('form[data-form]');if(!form)return;
  e.preventDefault();const data=Object.fromEntries(new FormData(form)),action=form.dataset.form,button=form.querySelector('button[type=submit]'),entry=form.dataset.entry;
  if(button.disabled)return;button.disabled=true;msg.textContent='';
@@ -103,5 +130,6 @@ document.addEventListener('submit',async e=>{
   await screen('event',eventId);msg.textContent='Đã lưu vào cơ sở dữ liệu.';
  }catch(e){msg.textContent=e.message;}finally{button.disabled=false;}
 });
+document.addEventListener('change',e=>{if(e.target.id==='status-live'){filter=e.target.value;setFeed();}});
 addEventListener('popstate',initial);
 initial();

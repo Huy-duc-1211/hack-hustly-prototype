@@ -1,9 +1,0 @@
-.live-account-controls{gap:.4rem;flex-shrink:0;flex-wrap:wrap}
-.live-account-controls a{text-decoration:none;white-space:nowrap;font-size:.8rem}
-.live-account-controls .live-auth-nav{max-width:9.5rem;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:760px){
- #header.header>.wrap{flex-wrap:wrap}
- #header.header .head-actions{flex-wrap:wrap}
- .live-account-controls{gap:.3rem}
- .live-account-controls a{padding:.45rem .6rem}
-}

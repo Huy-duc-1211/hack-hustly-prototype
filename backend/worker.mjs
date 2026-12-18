@@ -70,6 +70,17 @@ async function api(req,env,url){
   const rows=await db.prepare('SELECT '+record+' FROM competitions WHERE visibility=? ORDER BY created_at DESC LIMIT 100').bind('published').all();
   return json({competitions:rows.results});
  }
+ const publicDetail=p.match(/^\/api\/competitions\/([a-f0-9-]{36})$/);
+ if(publicDetail&&verb==='GET'){
+  const id=publicDetail[1];
+  const contest=await db.prepare('SELECT owner_id,'+record+' FROM competitions WHERE id=?').bind(id).first();
+  if(!contest)return err(404,'Không tìm thấy cuộc thi.');
+  const owner=!!user&&contest.owner_id===user.id;
+  const entry=user?await db.prepare('SELECT '+entryRecord+' FROM entries WHERE competition_id=? AND account_id=?').bind(id,user.id).first():null;
+  if(!owner&&!entry&&contest.visibility!=='published')return err(404,'Không tìm thấy cuộc thi.');
+  const {owner_id,...view}=contest;
+  return json({competition:view,owner,entry:entry??null});
+ }
  if(!user)return err(401,'Hãy đăng nhập để tiếp tục.');
  if(p==='/api/competitions'&&verb==='POST'){
   if(!await cap(db,'create:'+user.id,10,now))return err(429,'Đã đạt giới hạn tạo cuộc thi.');
@@ -91,12 +102,6 @@ async function api(req,env,url){
  const contest=await db.prepare('SELECT owner_id,'+record+' FROM competitions WHERE id=?').bind(id).first();
  if(!contest)return err(404,'Không tìm thấy cuộc thi.');
  const owner=contest.owner_id===user.id;
- if(!scope&&verb==='GET'){
-  const entry=await db.prepare('SELECT '+entryRecord+' FROM entries WHERE competition_id=? AND account_id=?').bind(id,user.id).first();
-  if(!owner&&!entry&&contest.visibility!=='published')return err(404,'Không tìm thấy cuộc thi.');
-  const {owner_id,...view}=contest;
-  return json({competition:view,owner,entry:entry??null});
- }
  if(scope==='close'&&!entryId&&verb==='POST'){
   if(!owner)return err(403,'Chỉ người tổ chức mới được đóng cuộc thi.');
   await db.prepare("UPDATE competitions SET visibility='closed' WHERE id=? AND owner_id=?").bind(id,user.id).run();
@@ -139,7 +144,19 @@ async function api(req,env,url){
 }
 export default {async fetch(req,env){
  const url=new URL(req.url);
- if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(req);
+ if(!url.pathname.startsWith('/api/')){
+  if(req.method==='GET'||req.method==='HEAD'){
+   if(url.pathname==='/operations'||url.pathname==='/operations/'){
+    const id=url.searchParams.get('id'),view=url.searchParams.get('view'),views={login:'/login',signup:'/signup',mine:'/your-activities',create:'/create-competition'};
+    const path=/^[a-f0-9-]{36}$/.test(id??'')?'/competitions/'+id:(Object.hasOwn(views,view)?views[view]:'/');
+    return new Response(null,{status:302,headers:{Location:path,'Cache-Control':'no-store'}});
+   }
+   if(/^\/(?:login|signup|create-competition|your-activities|competitions\/[a-f0-9-]{36})\/?$/.test(url.pathname)){
+    return env.ASSETS.fetch(new Request(new URL('/',url.origin),req));
+   }
+  }
+  return env.ASSETS.fetch(req);
+ }
  try{return await api(req,env,url);}catch(e){
   if(Array.isArray(e))return err(e[0],e[1]);
   console.error('Backend request failed:',e?.name||'Error');

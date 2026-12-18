@@ -69,3 +69,9 @@ HH_CHROMIUM_PATH=/path/to/chromium node backend/scripts/qa/v47-auth-browser.mjs 
 ```
 
 `HUSTLY_V47_UI=stage` giữ giao diện đang chạy tại `/` và chỉ bật v47 tại `/v47/`; `HUSTLY_V47_UI=legacy` trở về giao diện Worker trước đó mà không đổi dữ liệu. Các màn còn lại của v47 không được tự động chuyển từ mô phỏng sang quy trình dữ liệu thật; chi tiết/đăng ký và một số thao tác quản lý trên hai cuộc thi TEST đã được nối rõ ràng.
+
+Menu Account của v47 có thêm **Đăng xuất** để kết thúc phiên máy chủ. Các dự án/tuỳ chọn mẫu trên cùng trình duyệt được đọc và lưu theo tài khoản đã xác thực, không tự nhập bản nháp cũ không rõ chủ. Việc này không kết nối các thao tác mẫu với D1; dữ liệu thử của phiên nào không tự đồng bộ sang thiết bị khác.
+
+```sh
+HH_CHROMIUM_PATH=/path/to/chromium node backend/scripts/qa/v47-account-browser.mjs .
+```

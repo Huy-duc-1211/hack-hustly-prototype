@@ -1,5 +1,7 @@
 /* Additional v47 API/auth glue, applied only to the exact preserved prototype snapshot. */
 import {createHash} from "node:crypto";
+import {scopeV47App} from "./session-scope.mjs";
+import addLogout from "./logout.mjs";
 const sourceHash="15130a50423e94ffcf9aafe4b372319c6030fa917bc3cd59fb5f9dd97498ac9d";
 const edits=[
  [
@@ -103,5 +105,5 @@ export default function buildV47(source){
  const lines=source.match(/[^\n]*\n|[^\n]+$/g)||[];
  let cursor=0,out="";
  for(const [start,end,code] of edits){out+=lines.slice(cursor,start).join("")+code;cursor=end;}
- return out+lines.slice(cursor).join("");
+ return scopeV47App(addLogout(out+lines.slice(cursor).join("")));
 }

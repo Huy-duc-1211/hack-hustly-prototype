@@ -8,6 +8,7 @@ const base='/api/competitions';
 const v47Mode=document.documentElement.dataset.v47Ui;
 const v47Events=new Set(['8f60a53a-24b2-455a-ae02-6346d40142cf','14002697-b0f2-49d3-a7f4-d529bb339753']);
 const v47Home=v47Mode==='root'?'/':v47Mode==='stage'?'/v47/':null;
+const signalV47Session=()=>{if(v47Home)try{localStorage.setItem('hustly:v47-session-change',Date.now()+'-'+Math.random());}catch{}};
 const legacyPrefix=v47Mode==='root'&&/^\/live(?:\/|$)/.test(location.pathname)?'/live':'';
 const paths={home:legacyPrefix||'/',login:'/login',signup:'/signup',mine:'/your-activities',profile:'/profile',create:'/create-competition'};
 const projectPath=/^\/projects(?:\/(?:new|mine|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}(?:\?apply=1)?))?$/;
@@ -378,7 +379,7 @@ document.addEventListener('click',async e=>{
  if(reveal){const input=document.getElementById('live-password');if(input){const show=input.type==='password';input.type=show?'text':'password';reveal.setAttribute('aria-label',show?'Ẩn mật khẩu':'Hiện mật khẩu');reveal.setAttribute('aria-pressed',String(show));}return;}
  const b=e.target.closest('[data-view]');if(!b||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
  e.preventDefault();
- if(b.dataset.view==='logout'){const handle=me;try{await post('/api/logout');clearAccountDrafts(handle);participantDraft=null;await screen('home');}catch(e){msg.textContent=e.message;}return;}
+ if(b.dataset.view==='logout'){const handle=me;try{await post('/api/logout');signalV47Session();clearAccountDrafts(handle);participantDraft=null;await screen('home');}catch(e){msg.textContent=e.message;}return;}
  if(b.dataset.view==='login'&&current!=='signup')authReturn={name:current,id:eventId};
  screen(b.dataset.view);
 });
@@ -393,7 +394,7 @@ document.addEventListener('submit',async e=>{
  if(button.disabled)return;button.disabled=true;msg.textContent='';
  try{
   if(action==='login'||action==='signup'){
-   await post('/api/'+action,data);const back=authReturn;authReturn=null;if(back?.href||(!back&&v47Home)){location.assign(back?.href??v47Home);return;}if(back?.name==='projects'){location.assign(route('projects',back.id));return;}await screen(back?.name==='login'||!back?'home':back.name,back?.id);return;
+   await post('/api/'+action,data);signalV47Session();const back=authReturn;authReturn=null;if(back?.href||(!back&&v47Home)){location.assign(back?.href??v47Home);return;}if(back?.name==='projects'){location.assign(route('projects',back.id));return;}await screen(back?.name==='login'||!back?'home':back.name,back?.id);return;
   }
   if(action==='profile'){
    await post('/api/profile',data);await screen('profile');msg.textContent='Đã lưu hồ sơ.';return;

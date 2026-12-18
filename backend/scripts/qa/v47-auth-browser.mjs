@@ -121,7 +121,9 @@ try{
  if(process.env.V47_EXPECT_LOGOUT_UI==='1'){
   await p.locator('[data-a="workspace-controls"]').click();
   const btn=p.getByRole('button',{name:/^(Đăng xuất|Sign out|Log out)$/i});
-  await btn.waitFor({state:'visible',timeout:5000});await btn.click();logoutUi=true;
+  await btn.waitFor({state:'visible',timeout:5000});
+  await Promise.all([p.waitForURL(url=>url.pathname===expectedLogin,{timeout:8000}),btn.click()]);
+  await form.waitFor({state:'visible',timeout:8000});logoutUi=true;
  }else{
   const result=await p.evaluate(async()=>{const r=await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});return {status:r.status,ok:(await r.json()).ok};});
   assert.deepEqual(result,{status:200,ok:true},'real logout route must clear the session');

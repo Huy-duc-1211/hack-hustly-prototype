@@ -23,3 +23,47 @@ body.live-auth-mode{background:#15171c;color:#f7f8fb;min-height:100vh;border-top
 .live-auth-hint{font-size:.83rem;line-height:1.5;color:#a7afbc;margin:1.5rem 0 0}.live-auth-form .live-auth-hint{margin:.65rem 0 0}.live-auth-bottom{text-align:center;margin:1.8rem 0 0;color:#f7f8fb}.live-auth-switch{color:#f7f8fb;font-weight:730;text-decoration:underline;text-underline-offset:.18em}
 .live-auth-mode .live-message{color:#f7f8fb;margin:0 auto 1rem;max-width:1024px}.live-auth-mode .live-message:not(:empty){background:#402936;border-left-color:#f1abc1;padding:.8rem 1rem}
 @media(max-width:520px){.live-auth-mode .live-main{padding:2.6rem 1.2rem 1.5rem}.live-auth-mode .live-header{min-height:62px}.live-auth-form .btn.primary{margin-top:1.55rem}}
+/* Use the saved prototype's discovery classes and cards on the live home screen. */
+body[data-screen=home] .live-header{background:transparent;border-color:#ffffff19;color:#e6e8f0;min-height:65px}
+body[data-screen=home] .live-header a:not(.primary),body[data-screen=home] .live-footer a{color:#e4e7ef}
+body[data-screen=home] .homebody{max-width:1440px;margin:0 auto}
+body[data-screen=home] .homegrid .home-listcard,body[data-screen=home] .homegrid .home-trendrow{text-decoration:none;color:#e6e8ef}
+body[data-screen=home] .homegrid .home-listcard:hover,body[data-screen=home] .homegrid .home-listcard:focus-visible{border-color:#8c77d9;outline-offset:2px}
+body[data-screen=home] .homegrid .home-grid-cards .card,body[data-screen=home] .home-sidebar .card{color:#ebedf8}
+body[data-screen=home] #q-live{color:#edf0ff}
+body[data-screen=home] .homegrid .filter .home-more{margin-top:8px}
+.home-result-count{min-height:24px}.live-facet-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:.75rem}.live-facet-fields select{width:100%}
+@media(max-width:760px){body[data-screen=home] #content{padding:18px 12px 0}body[data-screen=home] .homegrid .home-listcard{min-height:auto;grid-template-columns:76px minmax(0,1fr);padding:12px;gap:10px}body[data-screen=home] .homegrid .home-listcard .home-art{width:76px;height:76px}body[data-screen=home] .homegrid .home-listcard strong{font-size:16px}}
+@media print{
+ body:has(#live-cert-print) *{visibility:hidden!important}
+ body:has(#live-cert-print) #live-cert-print,body:has(#live-cert-print) #live-cert-print *{visibility:visible!important}
+ body:has(#live-cert-print) #live-cert-print{position:absolute!important;inset:0!important;margin:10mm!important;background:#fff!important;color:#252544!important;padding:1cm!important;text-align:center!important;border:3px double #373d75!important}
+ body:has(#live-cert-print) #live-cert-print button{display:none!important}
+}
+
+/* Participant registration uses the saved prototype's application classes. */
+.live-apply-box{width:min(100%,46rem);margin-inline:auto;color:var(--ink)}
+.live-apply-box .apply-steps{display:flex;gap:.875rem;flex-wrap:wrap}
+.live-apply-box .live-step{border-radius:8px;padding:.4rem .65rem;border:1px solid var(--line,#dedee4);font-size:.92rem}
+.live-apply-box .live-step.active{border-color:#6866dd;color:#514fcf}
+.live-apply-box .live-member-input{display:flex;gap:1rem;align-items:end;flex-wrap:wrap}
+.live-apply-box .live-member-input label{flex:1;min-width:min(100%,12rem)}
+.live-receipt{padding:.75rem 1rem;border:1px solid var(--line,#dedee4);border-radius:10px}
+.live-receipt dl,.live-receipt dd{margin:0}
+.live-receipt dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.25rem 1rem;padding-top:.35rem}
+.live-receipt code{overflow-wrap:anywhere}
+.live-participant-meta p{margin:.25rem 0}
+body[data-screen=home] .homebody{width:100%;max-width:1440px;box-sizing:border-box}
+body[data-screen=home] .live-header{min-height:64px;padding-top:.55rem;padding-bottom:.55rem}
+.live-tools{gap:.45rem}.live-auth-mode .live-tools,.live-auth-mode .live-header nav a[data-create-project]{display:none}
+.live-quick-links{padding:0;margin:0;list-style:none;display:grid;gap:.7rem}.live-quick-links a{color:inherit;text-decoration:none}
+:root[data-theme=light] body[data-screen=home] .live-header a:not(.primary),:root[data-theme=light] body[data-screen=home] .live-footer a,:root[data-theme=light] body[data-screen=home] .homegrid .home-listcard,:root[data-theme=light] body[data-screen=home] .homegrid .home-trendrow,:root[data-theme=light] body[data-screen=home] .homegrid .home-grid-cards .card,:root[data-theme=light] body[data-screen=home] .home-sidebar .card,:root[data-theme=light] body[data-screen=home] #q-live{color:#222840}
+body[data-screen=event] .live-header{display:none}
+.live-event-toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+@media(max-width:760px){
+ body[data-screen=home] .live-header{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.26rem .48rem;align-items:center;min-height:94px;padding:.4rem .6rem}
+ body[data-screen=home] .live-header nav{grid-column:1/-1;order:3;display:flex;flex-wrap:nowrap;overflow-x:auto;max-width:100%;gap:.1rem;scrollbar-width:none}
+ body[data-screen=home] .live-header nav .btn{min-height:33px;white-space:nowrap;padding:.22rem .43rem;font-size:.71rem}
+ body[data-screen=home] .live-header .live-logo{font-size:1.1rem}
+ body[data-screen=home] .homegrid .home-listcard{min-height:161px}
+}

@@ -1,3 +1,11 @@
+import {handlePdf} from './features/submission-pdf.mjs';
+import {handleOrganizer} from './features/organizer.mjs';
+import {projectsApi} from './features/projects.mjs';
+import {participantEntryColumns,participantEntry,registerParticipant,submitParticipantLink} from './features/participant.mjs';
+import {handleEngagement} from './features/engagement.mjs';
+import {handleAwards} from './features/awards.mjs';
+import {handleResults} from './features/results.mjs';
+import {handleProfile} from './features/profile.mjs';
 const tc = new TextEncoder();
 const hex = (buffer) => Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2,'0')).join('');
 const rand = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -29,8 +37,14 @@ const cap=async(db,bucket,cap,now)=>{
  return row.hits<=cap;
 };
 const changed=(row)=>row.meta?.changes>0;
-const record='id,title,organization,description,registration_close,submission_close,visibility,created_at';
-const entryRecord='id,team,note,project_url,status,review,created_at';
+const record='id,title,organization,description,registration_close,submission_close,visibility,created_at,competition_type,category,organizer_type,audience';
+const facetChoices={
+ competition_type:['Hackathon','Thi giải tình huống','Pitch / Khởi nghiệp','Tranh biện / MUN','Nghiên cứu / Bài viết'],
+ category:['Công nghệ & Kỹ thuật','Kinh doanh & Kinh tế','Khoa học & Nghiên cứu','Chính sách, Pháp luật & Xã hội','Y tế & Công nghệ sinh học','Khác'],
+ organizer_type:['Tổ chức sinh viên','Doanh nghiệp / Tổ chức / NGO'],
+ audience:['Học sinh THPT','Sinh viên đại học','Người đi làm']
+};
+const entryRecord='id,team,note,project_url,status,review,created_at'+participantEntryColumns;
 async function api(req,env,url){
  const db=env.DB, now=Date.now(), p=url.pathname, verb=req.method;
  if(!db)return err(503,'Chưa cấu hình cơ sở dữ liệu.');
@@ -67,19 +81,34 @@ async function api(req,env,url){
   return json({ok:true},200,{'Set-Cookie':secureCookie('',0)});
  }
  if(p==='/api/competitions'&&verb==='GET'){
-  const rows=await db.prepare('SELECT '+record+' FROM competitions WHERE visibility=? ORDER BY created_at DESC LIMIT 100').bind('published').all();
+  const rows=await db.prepare('SELECT '+record+', COALESCE((SELECT registration_opens_at FROM competition_organizer WHERE competition_id=competitions.id),0) AS registration_open, (SELECT COUNT(*) FROM entries WHERE competition_id=competitions.id) AS entry_count FROM competitions WHERE visibility=? ORDER BY created_at DESC LIMIT 100').bind('published').all();
   return json({competitions:rows.results});
  }
+ const pdf=await handlePdf({db,user,now,p,verb,req,json,err});
+ if(pdf)return pdf;
+ const organizer=await handleOrganizer({db,user,now,p,verb,req,json,err,readBody,cap});
+ if(organizer)return organizer;
+ const engagement=await handleEngagement({db,user,now,p,verb,req,json,err,readBody});
+ if(engagement)return engagement;
+ if(p==='/api/projects'||p.startsWith('/api/projects/'))return projectsApi(req,{db,user,readBody,json,err,cap,now});
+ const awards=await handleAwards({db,user,now,p,verb,json,err,readBody,req});
+ if(awards)return awards;
+ const results=await handleResults({db,user,now,p,verb,json,err,readBody,req});
+ if(results)return results;
+ const profile=await handleProfile({db,user,now,p,verb,json,err,readBody,req});
+ if(profile)return profile;
  const publicDetail=p.match(/^\/api\/competitions\/([a-f0-9-]{36})$/);
  if(publicDetail&&verb==='GET'){
   const id=publicDetail[1];
-  const contest=await db.prepare('SELECT owner_id,'+record+' FROM competitions WHERE id=?').bind(id).first();
+  const contest=await db.prepare(`SELECT owner_id,${record},
+ COALESCE((SELECT registration_opens_at FROM competition_organizer WHERE competition_id=competitions.id),0) AS registration_open,
+ COALESCE((SELECT r.starts_at FROM competition_rounds r JOIN competition_organizer o ON o.competition_id=r.competition_id AND o.revision>0 WHERE r.competition_id=competitions.id AND r.submission_kind='link' LIMIT 1),0) AS submission_open FROM competitions WHERE id=?`).bind(id).first();
   if(!contest)return err(404,'Không tìm thấy cuộc thi.');
   const owner=!!user&&contest.owner_id===user.id;
   const entry=user?await db.prepare('SELECT '+entryRecord+' FROM entries WHERE competition_id=? AND account_id=?').bind(id,user.id).first():null;
   if(!owner&&!entry&&contest.visibility!=='published')return err(404,'Không tìm thấy cuộc thi.');
   const {owner_id,...view}=contest;
-  return json({competition:view,owner,entry:entry??null});
+  return json({competition:view,owner,entry:participantEntry(entry)});
  }
  if(!user)return err(401,'Hãy đăng nhập để tiếp tục.');
  if(p==='/api/competitions'&&verb==='POST'){
@@ -87,8 +116,10 @@ async function api(req,env,url){
   const b=await readBody(req),title=value(b.title,160),org=value(b.organization,160),description=value(b.description,4000);
   const reg=b.registrationClose,sub=b.submissionClose;
   if(!title||!org||!description||!Number.isSafeInteger(reg)||!Number.isSafeInteger(sub)||reg<=now||sub<reg||sub>now+366*86400000)return err(422,'Vui lòng nhập đủ thông tin và hạn đăng ký/nộp hợp lệ.');
+  const facets=Object.keys(facetChoices).map(k=>b[k]===undefined||b[k]===null||b[k]===''?null:(facetChoices[k].includes(b[k])?b[k]:false));
+  if(facets.includes(false))return err(422,'Thông tin phân loại cuộc thi không hợp lệ.');
   const id=crypto.randomUUID();
-  await db.prepare('INSERT INTO competitions(id,owner_id,title,organization,description,registration_close,submission_close,created_at) VALUES(?,?,?,?,?,?,?,?)').bind(id,user.id,title,org,description,reg,sub,now).run();
+  await db.prepare('INSERT INTO competitions(id,owner_id,title,organization,description,registration_close,submission_close,created_at,competition_type,category,organizer_type,audience) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,user.id,title,org,description,reg,sub,now,...facets).run();
   return json({id},201);
  }
  if(p==='/api/mine'&&verb==='GET'){
@@ -99,7 +130,9 @@ async function api(req,env,url){
  const match=p.match(/^\/api\/competitions\/([a-f0-9-]{36})(?:\/(entries|close)(?:\/([a-f0-9-]{36})\/(advance|submit|review))?)?$/);
  if(!match)return err(404,'Không tìm thấy.');
  const [,id,scope,entryId,action]=match;
- const contest=await db.prepare('SELECT owner_id,'+record+' FROM competitions WHERE id=?').bind(id).first();
+ const contest=await db.prepare(`SELECT owner_id,${record},
+ COALESCE((SELECT registration_opens_at FROM competition_organizer WHERE competition_id=competitions.id),0) AS registration_open,
+ COALESCE((SELECT r.starts_at FROM competition_rounds r JOIN competition_organizer o ON o.competition_id=r.competition_id AND o.revision>0 WHERE r.competition_id=competitions.id AND r.submission_kind='link' LIMIT 1),0) AS submission_open FROM competitions WHERE id=?`).bind(id).first();
  if(!contest)return err(404,'Không tìm thấy cuộc thi.');
  const owner=contest.owner_id===user.id;
  if(scope==='close'&&!entryId&&verb==='POST'){
@@ -111,15 +144,12 @@ async function api(req,env,url){
  if(!entryId&&verb==='GET'){
   if(!owner)return err(403,'Không có quyền xem danh sách.');
   const rows=await db.prepare('SELECT '+entryRecord+' FROM entries WHERE competition_id=? ORDER BY created_at DESC LIMIT 100').bind(id).all();
-  return json({entries:rows.results});
+  return json({entries:rows.results.map(participantEntry)});
  }
  if(!entryId&&verb==='POST'){
   if(owner)return err(403,'Ban tổ chức không tự đăng ký cuộc thi của mình.');
-  const b=await readBody(req),team=value(b.team,120), note=b.note===''?'':value(b.note,1000);
-  if(!team||note===null)return err(422,'Tên đội và ghi chú không hợp lệ.');
-  const eid=crypto.randomUUID();
-  const ins=await db.prepare("INSERT INTO entries(id,competition_id,account_id,team,note,created_at) SELECT ?,id,?,?,?,? FROM competitions WHERE id=? AND visibility='published' AND registration_close>? ON CONFLICT(competition_id,account_id) DO NOTHING").bind(eid,user.id,team,note,now,id,now).run();
-  return changed(ins)?json({id:eid},201):err(409,'Đã đăng ký hoặc đã đóng đăng ký.');
+  const {status,data}=await registerParticipant({db,contestId:id,account:user,body:await readBody(req),now});
+  return json(data,status);
  }
  if(!entryId||verb!=='POST')return err(404,'Không tìm thấy.');
  if(action==='advance'){
@@ -135,10 +165,8 @@ async function api(req,env,url){
   return changed(r)?json({ok:true}):err(409,'Chưa có bài để duyệt.');
  }
  if(action==='submit'){
-  const b=await readBody(req);let link;try{link=new URL(value(b.url,2048)??'');}catch{return err(422,'Link bài nộp không hợp lệ.');}
-  if(link.protocol!=='https:'||link.username||link.password)return err(422,'Chỉ chấp nhận link HTTPS không chứa thông tin đăng nhập.');
-  const r=await db.prepare("UPDATE entries SET status='submitted',project_url=? WHERE id=? AND competition_id=? AND account_id=? AND status='advanced' AND EXISTS (SELECT 1 FROM competitions WHERE id=? AND visibility='published' AND submission_close>?)").bind(link.href,entryId,id,user.id,id,now).run();
-  return changed(r)?json({ok:true}):err(409,'Không có quyền nộp hoặc đã qua hạn.');
+  const {status,data}=await submitParticipantLink({db,contestId:id,entryId,account:user,body:await readBody(req),now});
+  return json(data,status);
  }
  return err(404,'Không tìm thấy.');
 }
@@ -151,7 +179,10 @@ export default {async fetch(req,env){
     const path=/^[a-f0-9-]{36}$/.test(id??'')?'/competitions/'+id:(Object.hasOwn(views,view)?views[view]:'/');
     return new Response(null,{status:302,headers:{Location:path,'Cache-Control':'no-store'}});
    }
-   if(/^\/(?:login|signup|create-competition|your-activities|competitions\/[a-f0-9-]{36})\/?$/.test(url.pathname)){
+   if(/^\/projects(?:\/(?:new|mine|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}))?\/?$/.test(url.pathname)){
+    return env.ASSETS.fetch(new Request(new URL('/projects/',url.origin),req));
+   }
+   if(/^\/(?:login|signup|create-competition|your-activities|profile|competitions\/[a-f0-9-]{36}(?:\/manage)?)\/?$/.test(url.pathname)){
     return env.ASSETS.fetch(new Request(new URL('/',url.origin),req));
    }
   }

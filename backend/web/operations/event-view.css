@@ -1,0 +1,18 @@
+/* Selectors scoped to backend-backed pages. Core visual classes/fonts and
+   responsive layout are supplied by the saved prototype stylesheet. */
+body[data-screen=event] .live-header{background:transparent;color:#e6e8f0;border-color:#ffffff19}
+body[data-screen=event] .live-header a:not(.primary),body[data-screen=event] .live-footer a{color:#e4e7ef}
+.live-event-shell .event-utility .navlink{text-decoration:none;color:inherit}
+.live-event-shell .event-title h1,.live-event-shell .event-section>h2{color:inherit;overflow-wrap:anywhere}
+.live-event-shell .event-jump[data-event-jump] a{flex:none;padding:12px 0 15px;margin:0;line-height:1;font-size:15.5px;font-weight:600;color:#b2b2b2;text-decoration:none;border-bottom:1px solid transparent}
+.live-event-shell .event-jump[data-event-jump] a[aria-current]{font-weight:700;color:#fff;border-bottom-color:#fff}
+.live-event-shell .event-jump[data-event-jump] a:focus-visible,.live-event-shell a.btn:focus-visible{outline:2px solid #aabafc;outline-offset:-3px}
+.live-event-shell .event-section .event-contact b{white-space:normal;overflow-wrap:anywhere}
+.live-event-shell .registration-side a.btn{text-decoration:none;justify-content:center}
+.live-event-shell .event-section input,.live-event-shell .event-section label,.live-event-shell .event-section textarea{color:inherit}
+.live-event-shell .event-section:target,.live-event-shell #ev-workflow:focus-within{scroll-margin-top:18px}
+.live-event-shell [data-share-value]:not([hidden]){display:block;margin-top:.75rem;width:100%;color:#eee}
+.live-event-shell [data-event-copy-status]:empty{display:none}
+@media(max-width:730px){.live-event-shell .event-jump[data-event-jump]{gap:17px}.live-event-shell .event-jump[data-event-jump] a{font-size:14px}}
+body[data-screen=event] #content.live-main{margin-top:0;padding-top:0}
+body[data-screen=event] .event-utility{padding-top:0;margin-top:0}

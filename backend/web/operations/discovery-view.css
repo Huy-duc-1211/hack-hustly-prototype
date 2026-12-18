@@ -1,0 +1,13 @@
+/* Uses the concrete v47 quick-back/quick-head/quick-art classes. Native
+   dialog provides keyboard Escape, trap and focus restoration. */
+.live-quick-dialog{position:fixed;inset:70px 0 0 auto;width:min(475px,100vw);height:calc(100dvh - 70px);max-width:none;max-height:none;margin:0;padding:0;border:none;background:transparent;color:#e8eafa;box-sizing:border-box}
+.live-quick-dialog::backdrop{background:#11131a99}
+.live-quick-dialog .live-quick-content{min-height:100%;max-height:none;overflow:visible;box-sizing:border-box;box-shadow:-22px 0 42px #0006}
+.live-quick-dialog .quick-toolbar{margin-left:auto}
+.live-quick-dialog .quick-title>.navlink{font-size:inherit;line-height:inherit;text-decoration:none}
+.live-quick-dialog .quick-facts{font-size:13px;gap:12px}
+.live-quick-dialog .quick-facts>div{display:grid;gap:.3rem}
+.live-quick-dialog [data-quick-status]:empty{display:none}
+.live-quick-dialog [data-quick-url]:not([hidden]){display:block;width:100%;color:#eee}
+.live-quick-dialog .quick-cta{justify-content:flex-end}
+@media(max-width:570px){.live-quick-dialog{inset:0 0 0 auto;height:100dvh}.live-quick-dialog .live-quick-content{border-radius:0}}

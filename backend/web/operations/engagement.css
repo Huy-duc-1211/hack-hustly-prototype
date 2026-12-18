@@ -1,0 +1,26 @@
+#hh-engagement-bell[hidden], [data-hh-event-notices] [hidden], #hh-engagement-bell [hidden]{display:none!important}
+.hh-bell{position:relative;display:inline-block;color:inherit}
+.hh-bell summary{list-style:none;cursor:pointer;position:relative;display:grid;place-items:center;width:38px;height:38px;border-radius:10px}
+.hh-bell summary::-webkit-details-marker{display:none}
+.hh-bell-count{position:absolute;top:-3px;right:-4px;min-width:16px;text-align:center;padding:1px 3px}
+.hh-bell-panel{position:absolute;z-index:20;top:calc(100% + 7px);right:0;width:min(22rem,calc(100vw - 1.2rem));max-height:min(70vh,26rem);overflow:auto;padding:.8rem}
+.hh-bell-panel .nb-top{position:sticky;top:0;display:flex;gap:.5rem;align-items:center;justify-content:space-between}
+.hh-bell-panel .nb-top h3{margin:0}
+.hh-bell-list{display:grid;gap:.2rem}
+.hh-bell-item{display:flex;gap:.35rem;align-items:center;margin:0;padding:.38rem .2rem;border-top:1px solid color-mix(in srgb,currentColor 13%,transparent)}
+.hh-bell-item.is-unread{background:color-mix(in srgb,#866ce3 12%,transparent)}
+.hh-bell-item .hh-bell-event{display:grid;min-width:0;flex:1;padding:.2rem;text-decoration:none;color:inherit;overflow-wrap:anywhere}
+.hh-bell-item .hh-bell-event span,.hh-bell-item .hh-bell-event small{font-size:.8rem}
+.hh-bell-item button{white-space:nowrap}
+[data-hh-event-notices]{margin-block:1.1rem}
+[data-hh-event-notices] .notice-card-copy{white-space:pre-wrap;overflow-wrap:anywhere}
+[data-hh-event-notices] .notice-card-head{display:flex;flex-wrap:wrap;gap:.65rem;justify-content:space-between}
+[data-hh-event-notices] .hh-notice-compose{margin-block:.6rem}
+[data-hh-event-notices] .hh-notice-compose label{display:grid;gap:.4rem}
+[data-hh-event-notices] .hh-notice-compose .hh-check{display:flex;align-items:center;gap:.55rem}
+[data-hh-event-notices] .hh-notice-compose textarea{min-height:5.5rem}
+.hh-notice-error{color:#b53242}.hh-notice-error:empty,.hh-notice-status:empty{display:none}
+body[data-screen=home] #hh-engagement-bell .hh-notice-error{color:#ffb1b7}
+@media(max-width:560px){.hh-bell-panel{right:-1.1rem}.hh-bell-item button{font-size:.74rem}}
+
+.live-auth-mode #hh-engagement-bell{display:none!important}

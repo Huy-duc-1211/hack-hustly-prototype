@@ -90,7 +90,33 @@ try{
  const [external]=(await get(b,200,rival)).data.invites;
  await post(b+'/'+external.id+'/accept',200,member,{});
  await post(entries,409,outsider,{...data,inviteIds:[external.id]});
+ const message='Góp ý riêng cho đúng đội';
+ const notice=(await post(contest.path+'/announcements',201,host,{title:'Lịch đội',message,audience:'team',targetEntryId:entry.id})).data.id;
+ for(const account of [leader,member]){
+  assert.deepEqual((await get('/api/notifications',200,account)).data.notifications.map(n=>n.id),[notice]);
+  assert.equal((await get(contest.path+'/announcements',200,account)).data.announcements[0].message,message);
+ }
+ assert.deepEqual((await get('/api/notifications',200,outsider)).data.notifications,[]);
+ await post('/api/notifications/'+notice+'/read',404,outsider,{});
+ await post('/api/notifications/'+notice+'/read',200,member,{});
+ assert.equal((await get('/api/notifications',200,member)).data.unread,0);
+ assert.equal((await get('/api/notifications',200,leader)).data.unread,1,'member cannot mark captain as read');
+ await post('/api/notifications/read-all',200,leader,{});
+ assert.equal((await get('/api/notifications',200,leader)).data.unread,0);
+ const stage=entries+'/'+entry.id;
+ await post(stage+'/advance',200,host,{});
+ await post(stage+'/submit',200,leader,{url:'https://example.test/team'});
+ await post(stage+'/review',200,host,{review:'Hoàn thành'});
+ const prize=(await post(contest.path+'/prizes',201,host,{title:'Giải nhóm'})).data.id;
+ await post(contest.path+'/awards',200,host,{entry_id:entry.id,prize_id:prize});
+ assert.equal((await get(contest.path+'/awards',200,member)).data.published,false);
+ await post(contest.path+'/publish-results',200,host,{});
+ assert.deepEqual((await get(contest.path+'/awards',200,member)).data.my_awards,['Giải nhóm']);
+ assert.deepEqual((await get(contest.path+'/awards',200,outsider)).data.my_awards,[]);
  await post(contest.path+'/close',200,host,{});
+ assert.deepEqual((await get(contest.path+'/awards',200,member)).data.my_awards,['Giải nhóm']);
+ await get(contest.path+'/awards',404,outsider);
+ console.log('PASS teammate sees real team-only notices and released award even after close; receipts are per-account and outsider is denied.');
  assert.equal((await get(contest.path,200,member)).data.entry.id,entry.id);
  await get(contest.path,404,outsider);
  assert.equal(h.sqlite.prepare("SELECT COUNT(*) AS n FROM competition_team_invites WHERE entry_id IS NOT NULL").get().n,1);

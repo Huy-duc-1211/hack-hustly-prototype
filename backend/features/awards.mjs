@@ -1,3 +1,4 @@
+import {findTeamEntry} from './engagement.mjs';
 const val=(x,max,zero=false)=>typeof x==='string'&&x.trim().length<=max&&(zero||x.trim().length)?x.trim():null;
 export async function handleAwards({db,user,now,p,verb,json,err,readBody,req}){
  const m=p.match(/^\/api\/competitions\/([a-f0-9-]{36})\/(prizes|awards|publish-results)$/);
@@ -8,7 +9,7 @@ export async function handleAwards({db,user,now,p,verb,json,err,readBody,req}){
  const owner=!!user&&c.owner_id===user.id;
  if(!owner&&c.visibility!=='published'){
   // Closed events remain reachable for their registered entrants, as on event detail.
-  const entrant=verb==='GET'&&user&&await db.prepare('SELECT id FROM entries WHERE competition_id=? AND account_id=?').bind(id,user.id).first();
+  const entrant=verb==='GET'&&user&&await findTeamEntry(db,id,user.id);
   if(!entrant)return err(404,'Không tìm thấy cuộc thi.');
  }
  const release=await db.prepare('SELECT published_at FROM competition_result_release WHERE competition_id=?').bind(id).first();
@@ -19,7 +20,8 @@ export async function handleAwards({db,user,now,p,verb,json,err,readBody,req}){
   if(!owner&&!release)return json({published:false,awards:[]});
   const {results:awards}=await db.prepare('SELECT p.id AS prize_id,p.title,e.team,a.entry_id,e.account_id FROM competition_awards a JOIN competition_prizes p ON p.id=a.prize_id JOIN entries e ON e.id=a.entry_id WHERE a.competition_id=? ORDER BY p.created_at,e.team').bind(id).all();
   const visible=awards.map(({entry_id,account_id,...row})=>owner?{...row,entry_id}:row);
-  const personal=!owner&&user&&release?{my_awards:awards.filter(w=>w.account_id===user.id).map(w=>w.title)}:{};
+  const ownEntry=!owner&&user&&release?await findTeamEntry(db,id,user.id):null;
+  const personal=!owner&&user&&release?{my_awards:awards.filter(w=>w.entry_id===ownEntry?.id).map(w=>w.title)}:{};
   return json({published:!!release,awards:visible,...personal});
  }
  if(!owner)return err(user?403:401,'Chỉ ban tổ chức được cập nhật giải thưởng.');

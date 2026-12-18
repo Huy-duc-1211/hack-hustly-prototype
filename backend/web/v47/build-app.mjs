@@ -9,6 +9,7 @@ import addCatalog from "./catalog.mjs";
 import addProjectWrites from "./project-writes.mjs";
 import addEventAccuracy from "./event-accuracy.mjs";
 import addHostTeams from "./host-teams.mjs";
+import addHostInfoDb from "./host-info-db.mjs";
 import addHostNotices from "./host-notices.mjs";
 import addV47ResultTools from "./host-results-tools.mjs";
 import addProjectContent from "./project-content.mjs";
@@ -122,6 +123,6 @@ export default function buildV47(source){
  const original=addLogout(assembled);
  const onData=addCatalog(addV47ContestPublish(addV47Activity(original)));
  const projects=addProjectContent(addProfileReport(addProjectManagement(addProjectWrites(onData))));
- const events=addHostNotices(addHostTeams(addEventAccuracy(projects)));
+ const events=addHostInfoDb(addHostNotices(addHostTeams(addEventAccuracy(projects))));
  return scopeV47App(patchNotificationPreferences(addV47RealTeams(addV47ResultTools(events))));
 }

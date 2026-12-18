@@ -18,9 +18,9 @@ Bài test mở lại cùng một cơ sở dữ liệu, dùng ba tài khoản đ�
 ## Deploy tự động từ GitHub bằng Cloudflare Workers Builds
 
 1. Tạo một database D1 mới tên `hack-hustly-db`; không dùng lại database của phòng TEST. Ghi lại UUID.
-2. Tạo Worker tên `hack-hustly-web` và kết nối đúng repo `Huy-duc-1211/hack-hustly-prototype`. Repo root: `backend`; nhánh production: `main`. Nếu build thử trước khi phát hành, chọn nhánh `feature/shared-web` và chưa thay đổi nhánh production.
+2. Tạo Worker tên `hack-hustly-web` và kết nối đúng repo `Huy-duc-1211/hack-hustly-prototype`. Repo root: `backend`; nhánh Cloudflare đang triển khai: `feature/shared-web`. Giữ nguyên `main` và link prototype nộp bài trong lúc thử backend.
 3. Trong build variables, đặt `HUSTLY_D1_DATABASE_ID` bằng UUID vừa tạo. Trong runtime secrets, đặt `AUTH_PEPPER` là chuỗi ngẫu nhiên tối thiểu 32 ký tự. Không commit giá trị secret. Phải giữ secret ổn định trên các lần deploy.
-4. Build command: `node scripts/test-api.mjs && node scripts/build.mjs`
+4. Nếu nhập UUID trực tiếp trong lệnh build thay vì build variable, thêm `HUSTLY_D1_DATABASE_ID=<uuid>` ngay trước lệnh `node scripts/build.mjs`. Build command: `node scripts/test-api.mjs && node scripts/build.mjs`
 5. Deploy command: `npx --yes wrangler@4 d1 migrations apply DB --remote --config wrangler.generated.json && npx --yes wrangler@4 deploy --config wrangler.generated.json`
 6. Kiểm tra URL Worker: `/api/health` trả `{"ok":true}`; mở `/operations/` và kiểm tra tạo một cuộc thi thử, tiến hành luồng bằng hai tài khoản khác nhau. Không quảng bá URL trước khi kiểm tra xong.
 

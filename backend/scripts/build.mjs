@@ -7,11 +7,11 @@ cpSync(new URL('web/',here),target,{recursive:true});
 const html=new URL('index.html',target);
 const raw=readFileSync(html,'utf8');
 if(!raw.includes('</head>'))throw new Error('Prototype entry not found');
-writeFileSync(html,raw.replace('</head>','<script defer src="/open-operations.js"></script></head>'));
+writeFileSync(html,raw.replace('</head>','<link rel="stylesheet" href="/live-entry.css"><script defer src="/open-operations.js"></script></head>'));
 const database_id=process.env.HUSTLY_D1_DATABASE_ID;
 if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(database_id??''))throw new Error('Set HUSTLY_D1_DATABASE_ID in the Cloudflare build environment.');
 writeFileSync(new URL('wrangler.generated.json',here),JSON.stringify({
- name:'hack-hustly-web', workers_dev:true,
+ name:process.env.WRANGLER_CI_OVERRIDE_NAME || 'hackhustly', workers_dev:true,
  main:'worker.mjs',
  compatibility_date:'2026-12-01',
  assets:{directory:'.build',binding:'ASSETS',run_worker_first:['/api/*']},

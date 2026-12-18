@@ -17,7 +17,10 @@ const field=(n,l,attrs)=>'<label>'+l+'<input name="'+n+'" '+attrs+'></label>';
 const btn=(label)=>'<button class="btn primary" type="submit">'+label+'</button>';
 const brief=c=>'<article class="card stack"><h2>'+esc(c.title)+'</h2><p>'+esc(c.organization)+'</p>'+(c.status?'<p>'+statuses[c.status]+'</p>':'')+(link(c)||'')+'</article>';
 const forms={
-  auth:(signup)=>title(signup?'Tạo tài khoản':'Đăng nhập')+'<form class="card stack" data-form="'+(signup?'signup':'login')+'">'+field('handle','Tên đăng nhập','required minlength="3" maxlength="32" autocomplete="username"')+field('password','Mật khẩu','required type="password" minlength="12" maxlength="128" autocomplete="'+(signup?'new-password':'current-password')+'"')+btn(signup?'Tạo tài khoản':'Đăng nhập')+'</form><button class="btn" data-view="'+(signup?'login':'signup')+'">'+(signup?'Đã có tài khoản':'Chưa có tài khoản')+'</button>',
+  auth:(signup)=>{
+   const mode=signup?'signup':'login', heading=signup?'Tạo tài khoản':'Đăng nhập';
+   return '<div class="live-auth-layout"><section class="live-auth-side"><a class="live-auth-back" href="/">← Về trang chủ</a><div><span class="live-auth-eyebrow">hackHustly</span><h1>Cuộc thi của bạn,<br>chung một nơi.</h1><p>Tổ chức, tham gia và theo dõi bài nộp với một tài khoản hackHustly.</p></div></section><section class="live-auth-card" aria-labelledby="auth-title"><h2 id="auth-title">'+heading+'</h2><p class="muted">Đây là tài khoản riêng của hackHustly. Không dùng mật khẩu Hustlyspace hoặc mật khẩu bạn đã dùng ở nơi khác.</p><form class="stack" data-form="'+mode+'">'+field('handle','Tên đăng nhập','required pattern="[a-zA-Z0-9](?:[a-zA-Z0-9_]|-){2,31}" maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false"')+'<label>Mật khẩu<input id="live-password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="'+(signup?'new-password':'current-password')+'"></label><button type="button" class="live-auth-switch" data-action="reveal-password" aria-controls="live-password">Hiện mật khẩu</button>'+(signup?'<p class="muted small">Mật khẩu tối thiểu 12 ký tự.</p>':'')+btn(heading)+'</form><p class="live-auth-bottom">'+(signup?'Đã có tài khoản?':'Chưa có tài khoản?')+' <button class="live-auth-switch" data-view="'+(signup?'login':'signup')+'">'+(signup?'Đăng nhập':'Tạo tài khoản')+'</button></p></section></div>';
+  },
   create:()=>title('Đăng cuộc thi','Giờ hiển thị theo Việt Nam (UTC+7).')+'<form class="card stack" data-form="create">'+field('title','Tên cuộc thi','required maxlength="160"')+field('organization','Ban tổ chức','required maxlength="160"')+'<label>Mô tả<textarea name="description" required maxlength="4000"></textarea></label>'+field('registrationClose','Hạn đăng ký','required type="datetime-local"')+field('submissionClose','Hạn nộp bài','required type="datetime-local"')+btn('Đăng cuộc thi')+'</form>',
   register:()=>'<form class="card stack" data-form="register"><h2>Đăng ký</h2>'+field('team','Tên đội','required maxlength="120"')+'<label>Ghi chú<textarea name="note" maxlength="1000"></textarea></label>'+btn('Gửi đăng ký')+'</form>',
   submit:e=>'<form class="card stack" data-form="submit" data-entry="'+e.id+'">'+field('url','Link bài nộp (HTTPS)','type="url" required maxlength="2048"')+btn('Nộp bài')+'</form>'
@@ -42,8 +45,9 @@ async function screen(screenName,id,{replace=false}={}){
   if(mine!==pending)return;
   account.innerHTML=me?'<div class="live-row"><span>'+esc(me)+'</span><button class="btn" data-view="logout">Đăng xuất</button></div>':'<button class="btn" data-view="login">Đăng nhập</button>';
   let html='';
-  if(screenName==='login'||screenName==='signup')html=forms.auth(screenName==='signup');
-  else if(screenName==='create')html=me?forms.create():title('Đăng cuộc thi')+'<button class="btn primary" data-view="login">Đăng nhập để tiếp tục</button>';
+  if(screenName==='login'||screenName==='signup'){document.title='hackHustly · '+(screenName==='signup'?'Tạo tài khoản':'Đăng nhập');html=forms.auth(screenName==='signup');}
+  else document.title='hackHustly · Cuộc thi';
+  if(screenName==='create')html=me?forms.create():title('Đăng cuộc thi')+'<button class="btn primary" data-view="login">Đăng nhập để tiếp tục</button>';
   else if(screenName==='mine'){
    if(!me)html=title('Hoạt động')+'<button class="btn primary" data-view="login">Đăng nhập để tiếp tục</button>';
    else{const d=await request('/api/mine');html=title('Hoạt động')+'<h2>Cuộc thi bạn tổ chức</h2><div class="live-grid">'+(d.organized.map(brief).join('')||'<p>Chưa có cuộc thi.</p>')+'</div><h2>Cuộc thi bạn tham gia</h2><div class="live-grid">'+(d.enrolled.map(brief).join('')||'<p>Chưa đăng ký cuộc thi.</p>')+'</div>';}
@@ -60,7 +64,7 @@ async function screen(screenName,id,{replace=false}={}){
     html+=entryCard(state.entry,false);
     if(state.entry.status==='advanced'&&c.visibility==='published'&&Date.now()<c.submission_close)html+=forms.submit(state.entry);
    }else if(c.visibility==='published'&&Date.now()<c.registration_close)html+=me?forms.register():'<button class="btn primary" data-view="login">Đăng nhập để đăng ký</button>';
-  }else{
+  }else if(screenName!=='login'&&screenName!=='signup'){
    const d=await request(base);
    html=title('Cuộc thi','Khám phá cuộc thi đang mở đăng ký.')+'<div class="live-grid">'+(d.competitions.map(brief).join('')||'<p>Chưa có cuộc thi được đăng.</p>')+'</div>';
   }
@@ -73,6 +77,8 @@ function initial(){
  screen(['login','signup','mine','create'].includes(v)?v:'home',null,{replace:true});
 }
 document.addEventListener('click',async e=>{
+ const reveal=e.target.closest('button[data-action=reveal-password]');
+ if(reveal){const input=document.getElementById('live-password');if(input){const show=input.type==='password';input.type=show?'text':'password';reveal.textContent=show?'Ẩn mật khẩu':'Hiện mật khẩu';}return;}
  const b=e.target.closest('button[data-view]');if(!b)return;
  if(b.dataset.view==='logout'){try{await post('/api/logout');await screen('home');}catch(e){msg.textContent=e.message;}return;}
  if(b.dataset.view==='login'&&current!=='signup')authReturn={name:current,id:eventId};

@@ -1,3 +1,6 @@
+import {handleNotificationPreferences} from './features/notification-preferences.mjs';
+import {handleSampleBoundary} from './features/sample-boundary.mjs';
+import {handleV47Samples} from './features/v47-samples.mjs';
 import {handlePdf} from './features/submission-pdf.mjs';
 import {handleOrganizer} from './features/organizer.mjs';
 import {projectsApi} from './features/projects.mjs';
@@ -75,19 +78,29 @@ async function api(req,env,url){
   return json({handle:user.handle},p.endsWith('signup')?201:200,{'Set-Cookie':secureCookie(token)});
  }
  const token=cookie(req), user=await findAccount(db,token,now);
+ // A document opened before a same-browser account switch must not act as the newer account.
+ const viewer=req.headers.get('X-Hustly-Viewer');
+ if(viewer!==null&&viewer!==user?.handle)return json({error:'Tài khoản đã thay đổi, hãy tải lại trang.'},409,{'Cache-Control':'private, no-store','X-Hustly-Viewer-Mismatch':'1',Vary:'Cookie'});
+
  if(p==='/api/me'&&verb==='GET')return json({handle:user?.handle??null});
  if(p==='/api/logout'&&verb==='POST'){
   if(token)await db.prepare('DELETE FROM sessions WHERE digest=?').bind(await digest(token)).run();
   return json({ok:true},200,{'Set-Cookie':secureCookie('',0)});
  }
+ const catalog=await handleV47Samples({db,user,p,verb,json,err});
+ if(catalog)return catalog;
+ const sample=await handleSampleBoundary({db,user,p,verb,json,err});
+ if(sample)return sample;
  if(p==='/api/competitions'&&verb==='GET'){
-  const rows=await db.prepare('SELECT '+record+', COALESCE((SELECT registration_opens_at FROM competition_organizer WHERE competition_id=competitions.id),0) AS registration_open, (SELECT COUNT(*) FROM entries WHERE competition_id=competitions.id) AS entry_count FROM competitions WHERE visibility=? ORDER BY created_at DESC LIMIT 100').bind('published').all();
+  const rows=await db.prepare('SELECT '+record+', COALESCE((SELECT registration_opens_at FROM competition_organizer WHERE competition_id=competitions.id),0) AS registration_open, (SELECT COUNT(*) FROM entries WHERE competition_id=competitions.id) AS entry_count FROM competitions WHERE visibility=? AND v47_sample_key IS NULL ORDER BY created_at DESC LIMIT 100').bind('published').all();
   return json({competitions:rows.results});
  }
  const pdf=await handlePdf({db,user,now,p,verb,req,json,err});
  if(pdf)return pdf;
  const organizer=await handleOrganizer({db,user,now,p,verb,req,json,err,readBody,cap});
  if(organizer)return organizer;
+ const prefs=await handleNotificationPreferences({db,user,p,verb,req,readBody,json,err});
+ if(prefs)return prefs;
  const engagement=await handleEngagement({db,user,now,p,verb,req,json,err,readBody});
  if(engagement)return engagement;
  if(p==='/api/projects'||p.startsWith('/api/projects/'))return projectsApi(req,{db,user,readBody,json,err,cap,now});
@@ -111,6 +124,13 @@ async function api(req,env,url){
   return json({competition:view,owner,entry:participantEntry(entry)});
  }
  if(!user)return err(401,'Hãy đăng nhập để tiếp tục.');
+ if(p==='/api/competition-suggestions'&&verb==='POST'){
+  if(!await cap(db,'competition-suggestion:'+user.id,8,now))return err(429,'Bạn đã đạt giới hạn gửi đề xuất.');
+  const body=await readBody(req),suggestion=value(body.suggestion,500);
+  if(!suggestion)return err(422,'Nhập tên hoặc liên kết cuộc thi, tối đa 500 ký tự.');
+  await db.prepare('INSERT INTO competition_suggestions(id,account_id,suggestion,created_at) VALUES(?,?,?,?)').bind(crypto.randomUUID(),user.id,suggestion,now).run();
+  return json({recorded:true},201);
+ }
  if(p==='/api/competitions'&&verb==='POST'){
   if(!await cap(db,'create:'+user.id,10,now))return err(429,'Đã đạt giới hạn tạo cuộc thi.');
   const b=await readBody(req),title=value(b.title,160),org=value(b.organization,160),description=value(b.description,4000);
@@ -123,9 +143,13 @@ async function api(req,env,url){
   return json({id},201);
  }
  if(p==='/api/mine'&&verb==='GET'){
-  const own=await db.prepare('SELECT '+record+' FROM competitions WHERE owner_id=? ORDER BY created_at DESC LIMIT 100').bind(user.id).all();
-  const enrolled=await db.prepare('SELECT c.id,c.title,c.organization,e.id AS entry_id,e.status FROM entries e JOIN competitions c ON e.competition_id=c.id WHERE e.account_id=? ORDER BY e.created_at DESC LIMIT 100').bind(user.id).all();
-  return json({organized:own.results,enrolled:enrolled.results});
+  // These are the signed-in account's contest summaries. Entry status and
+  // contest timeline are distinct, so archived activities can still be shown.
+  const fields='c.id,c.title,c.organization,c.registration_close,c.submission_close,c.visibility,c.created_at,c.competition_type,c.category,c.organizer_type,c.audience,COALESCE(o.registration_opens_at,0) AS registration_open';
+  const config='LEFT JOIN competition_organizer o ON o.competition_id=c.id';
+  const own=await db.prepare(`SELECT ${fields},c.description,c.v47_sample_key FROM competitions c ${config} WHERE c.owner_id=? ORDER BY c.created_at DESC,c.id DESC LIMIT 100`).bind(user.id).all();
+  const enrolled=await db.prepare(`SELECT ${fields},e.id AS entry_id,e.status FROM entries e JOIN competitions c ON c.id=e.competition_id ${config} WHERE e.account_id=? AND c.v47_sample_key IS NULL ORDER BY e.created_at DESC,e.id DESC LIMIT 100`).bind(user.id).all();
+  return json({viewer:user.handle,organized:own.results,enrolled:enrolled.results},200,{'Cache-Control':'private, no-store',Vary:'Cookie'});
  }
  const match=p.match(/^\/api\/competitions\/([a-f0-9-]{36})(?:\/(entries|close)(?:\/([a-f0-9-]{36})\/(advance|submit|review))?)?$/);
  if(!match)return err(404,'Không tìm thấy.');
@@ -173,7 +197,6 @@ async function api(req,env,url){
 // Read-only asset routing. The v47 HTML keeps its original relative URLs byte-for-byte.
 const exactUuid='[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 const exactEvent=new RegExp('^/competitions/('+exactUuid+')(/?)$');
-const v47Events=new Set(['8f60a53a-24b2-455a-ae02-6346d40142cf','14002697-b0f2-49d3-a7f4-d529bb339753']);
 const legacyEvent=new RegExp('^/live/competitions/'+exactUuid+'/?$');
 const v47Assets=/^(?:app\.js|style\.css|language\.js|hack-hustly-cover\.png|fonts\/(?:Manrope\.ttf|OFL-Manrope\.txt|OFL\.txt|inter-bold\.woff|inter-regular\.woff))$/;
 const asset=(env,req,origin,path)=>env.ASSETS.fetch(new Request(new URL(path,origin),req));
@@ -205,7 +228,7 @@ function v47Route(req,env,url){
  if(path==='')return new Response(null,{status:308,headers:{Location:'/v47/'+url.search,'Cache-Control':'no-store'}});
  if(path==='/')return v47Document(req,env,url,'/v47/');
  const event=exactEvent.exec(path);
- if(event&&v47Events.has(event[1])){
+ if(event){
   // A trailing slash would resolve v47's "./app.js" in a different directory.
   if(event[2])return new Response(null,{status:308,headers:{Location:pathname.slice(0,-1)+url.search,'Cache-Control':'no-store'}});
   return v47Document(req,env,url,'/v47/');
@@ -224,6 +247,9 @@ export default {async fetch(req,env){
  const url=new URL(req.url);
  if(!url.pathname.startsWith('/api/')){
   if(req.method==='GET'||req.method==='HEAD'){
+   if((env.HUSTLY_V47_UI==='root'||env.HUSTLY_V47_UI==='stage')&&/^\/(login|signup)\/?$/.test(url.pathname)){
+    return asset(env,req,url.origin,url.pathname.replace(/\/$/,'')+'-v47.html');
+   }
    const optionalV47=v47Route(req,env,url);
    if(optionalV47)return optionalV47;
    if(env.HUSTLY_V47_UI==='root'&&(/^\/live\/?$/.test(url.pathname)||legacyEvent.test(url.pathname))){

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {seedV47} from './seed-v47.mjs';
 import {createRequire} from 'node:module';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -17,6 +18,7 @@ const handle='v47-login-browser-qa';
 const contentHeaders={'Content-Type':'application/json'};
 const {startHarness}=await import(pathToFileURL(join(root,'backend/scripts/qa/harness.mjs')));
 const h=await startHarness(root);
+await seedV47(h);
 const require=createRequire(import.meta.url);
 const {chromium}=require('playwright');
 let browser;
@@ -97,7 +99,7 @@ try{
  assert.match(await authHtml.text(),/<title>Hustlyspace<\/title>/);
  await orig.goto(h.url+baselinePath);
  await orig.locator('.home-listcard').first().waitFor({state:'visible',timeout:8000});
- const normalizeDom=async(q,name)=>q.locator(name).evaluate(n=>n.outerHTML);
+ const normalizeDom=async(q,name)=>q.locator(name).evaluate(n=>{const copy=n.cloneNode(true);copy.querySelector('.home-profile')?.remove();if(copy.classList.contains('suggest'))copy.querySelector('p')?.remove();return copy.outerHTML;});
  for(const selector of ['header#header','.homebody .search','.homegrid .suggest','footer.foot','.home-sidebar']){
   assert.equal(await normalizeDom(p,selector),await normalizeDom(orig,selector),selector+' changed from exact v47 after sign-in');
  }

@@ -1,6 +1,6 @@
 const UUID='[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 const uuid=new RegExp('^'+UUID+'$');
-const urlPattern=new RegExp('^/api/projects/('+UUID+')(?:/(applications|settings|follow|comments|withdraw)(?:/('+UUID+')/decide)?)?$');
+const urlPattern=new RegExp('^/api/projects/('+UUID+')(?:/(applications|settings|follow|comments|reports|withdraw)(?:/('+UUID+')/decide)?)?$');
 const TYPES=['Product','Volunteer','Research','Creative','Others'];
 const DURATIONS=['1-2 weeks','1-3 months','3-6 months','6+ months','Custom dates'];
 const str=(v,min,max)=>typeof v==='string'&&v.trim().length>=min&&v.trim().length<=max?v.trim():null;
@@ -70,7 +70,7 @@ export async function projectsApi(req,{db,user,readBody,json,err,cap,now=Date.no
  if(path==='/api/projects'&&method==='GET'){
   const rs=await db.prepare(`${listProjection},
    (SELECT a.status FROM project_applications a WHERE a.project_id=p.id AND a.applicant_id=?) AS viewer_application_status
-   FROM projects p JOIN accounts o ON o.id=p.owner_id WHERE p.visibility='public' ORDER BY p.created_at DESC,p.id DESC LIMIT 100`).bind(user?.id??null).all();
+   FROM projects p JOIN accounts o ON o.id=p.owner_id WHERE p.visibility='public' AND p.v47_sample_key IS NULL ORDER BY p.created_at DESC,p.id DESC LIMIT 100`).bind(user?.id??null).all();
   return json({projects:rs.results});
  }
  if(path==='/api/projects'&&method==='POST'){
@@ -85,10 +85,10 @@ export async function projectsApi(req,{db,user,readBody,json,err,cap,now=Date.no
  }
  if(path==='/api/projects/mine'&&method==='GET'){
   if(!user)return err(401,'Hãy đăng nhập để xem hoạt động.');
-  const own=await db.prepare(`${listProjection} FROM projects p JOIN accounts o ON o.id=p.owner_id WHERE p.owner_id=? ORDER BY p.created_at DESC,p.id DESC LIMIT 100`).bind(user.id).all();
-  const joined=await db.prepare(`${listProjection},a.status AS application_status,r.name AS applied_role FROM project_applications a JOIN projects p ON p.id=a.project_id JOIN accounts o ON o.id=p.owner_id JOIN project_roles r ON r.id=a.role_id WHERE a.applicant_id=? ORDER BY a.created_at DESC,p.id DESC LIMIT 100`).bind(user.id).all();
-  const followed=await db.prepare(`${listProjection} FROM project_follows f JOIN projects p ON p.id=f.project_id JOIN accounts o ON o.id=p.owner_id WHERE f.account_id=? AND p.visibility='public' ORDER BY f.created_at DESC,p.id DESC LIMIT 100`).bind(user.id).all();
-  return json({owned:own.results,applications:joined.results,followed:followed.results});
+  const own=await db.prepare(`${listProjection},p.v47_sample_key FROM projects p JOIN accounts o ON o.id=p.owner_id WHERE p.owner_id=? ORDER BY p.created_at DESC,p.id DESC LIMIT 100`).bind(user.id).all();
+  const joined=await db.prepare(`${listProjection},a.status AS application_status,r.name AS applied_role FROM project_applications a JOIN projects p ON p.id=a.project_id JOIN accounts o ON o.id=p.owner_id JOIN project_roles r ON r.id=a.role_id WHERE a.applicant_id=? AND p.v47_sample_key IS NULL ORDER BY a.created_at DESC,p.id DESC LIMIT 100`).bind(user.id).all();
+  const followed=await db.prepare(`${listProjection} FROM project_follows f JOIN projects p ON p.id=f.project_id JOIN accounts o ON o.id=p.owner_id WHERE f.account_id=? AND p.visibility='public' AND p.v47_sample_key IS NULL ORDER BY f.created_at DESC,p.id DESC LIMIT 100`).bind(user.id).all();
+  return json({viewer:user.handle,owned:own.results,applications:joined.results,followed:followed.results},200,{'Cache-Control':'private, no-store',Vary:'Cookie'});
  }
  const m=path.match(urlPattern);
  if(!m)return err(404,'Không tìm thấy dự án.');
@@ -113,6 +113,12 @@ export async function projectsApi(req,{db,user,readBody,json,err,cap,now=Date.no
   return json({comments:rows.results});
  }
  if(!user)return err(401,'Hãy đăng nhập để tiếp tục.');
+ if(area==='reports'&&method==='POST'){
+  if(!await cap(db,'project-report:'+user.id,8,now))return err(429,'Vui lòng thử lại sau.');
+  const body=await readBody(req),reason=str(body.reason,1,500);if(!reason)return err(422,'Vui lòng nêu lý do, tối đa 500 ký tự.');
+  const inserted=await db.prepare('INSERT INTO project_reports(id,project_id,reporter_id,reason,created_at) VALUES(?,?,?,?,?) ON CONFLICT(project_id,reporter_id) DO NOTHING').bind(crypto.randomUUID(),id,user.id,reason,now).run();
+  return changed(inserted)?json({recorded:true},201):err(409,'Bạn đã báo cáo dự án này.');
+ }
  if(area==='settings'&&method==='POST'){
   if(!owner)return err(403,'Chỉ người phụ trách mới được chỉnh sửa.');
   const b=await readBody(req),status=b.status??project.status,recruiting=b.recruiting??!!project.recruiting;

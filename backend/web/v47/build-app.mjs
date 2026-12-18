@@ -2,6 +2,17 @@
 import {createHash} from "node:crypto";
 import {scopeV47App} from "./session-scope.mjs";
 import addLogout from "./logout.mjs";
+import addV47Activity from "./activity.mjs";
+import addV47ContestPublish from "./contest-publish.mjs";
+import addCatalog from "./catalog.mjs";
+import addProjectWrites from "./project-writes.mjs";
+import addEventAccuracy from "./event-accuracy.mjs";
+import addHostTeams from "./host-teams.mjs";
+import addHostNotices from "./host-notices.mjs";
+import addV47ResultTools from "./host-results-tools.mjs";
+import addProjectManagement from "./project-management.mjs";
+import addProfileReport from "./profile-report.mjs";
+import patchNotificationPreferences from "./notification-preferences.mjs";
 const sourceHash="15130a50423e94ffcf9aafe4b372319c6030fa917bc3cd59fb5f9dd97498ac9d";
 const edits=[
  [
@@ -105,5 +116,10 @@ export default function buildV47(source){
  const lines=source.match(/[^\n]*\n|[^\n]+$/g)||[];
  let cursor=0,out="";
  for(const [start,end,code] of edits){out+=lines.slice(cursor,start).join("")+code;cursor=end;}
- return scopeV47App(addLogout(out+lines.slice(cursor).join("")));
+ const assembled=out+lines.slice(cursor).join("");
+ const original=addLogout(assembled);
+ const onData=addCatalog(addV47ContestPublish(addV47Activity(original)));
+ const projects=addProfileReport(addProjectManagement(addProjectWrites(onData)));
+ const events=addHostNotices(addHostTeams(addEventAccuracy(projects)));
+ return scopeV47App(patchNotificationPreferences(addV47ResultTools(events)));
 }

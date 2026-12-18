@@ -3,6 +3,8 @@ export async function handleResults({db,user,now,p,verb,json,err,readBody,req}){
  const m=p.match(/^\/api\/competitions\/([a-f0-9-]{36})\/(survey|feedback|certificates)(?:\/([a-f0-9-]{36}))?$/);
  if(!m)return null;
  if(!user)return err(401,'Hãy đăng nhập để tiếp tục.');
+ const expected=req.headers.get('X-Hustly-Viewer');
+ if(expected!==null&&expected!==user.handle)return err(409,'Tài khoản đang đăng nhập đã thay đổi.');
  const [,id,kind,entryId]=m;
  const contest=await db.prepare('SELECT id,owner_id,title,organization FROM competitions WHERE id=?').bind(id).first();
  if(!contest)return err(404,'Không tìm thấy cuộc thi.');

@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import {startHarness} from './harness.mjs';
+import {makeTester} from './contract.mjs';
+import {createRequire} from 'node:module';
+const h=await startHarness(process.argv[2]);let browser;
+try{
+ const {call,signup,create}=await makeTester(h);
+ const host=await signup('qa-notice-host'),first=await signup('qa-notice-first'),second=await signup('qa-notice-second');
+ const api='/api/notification-preferences';
+ await call(api,401);
+ const prefs=a=>call(api,200,{session:a.session});
+ const {data:d,headers}=await prefs(first);
+ assert.equal(d.viewer,first.handle);assert.equal(d.revision,0);assert.equal(d.preferences.days,3);assert.equal(d.preferences.channels.pool.email,false);
+ assert.equal(headers.get('cache-control'),'private, no-store');
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) AS n FROM notification_preferences').get().n,0,'reading defaults is never a write');
+ const write=(status,session,body)=>call(api,status,{session,body});
+ const next={...d,preferences:{...d.preferences,days:7,digest:false,quiet:true}};
+ await write(422,first.session,{...next,spoofedOwner:'ignored?'});
+ await write(422,first.session,{...next,preferences:{...next.preferences,days:'7'}});
+ await write(422,first.session,{...next,preferences:{...next.preferences,channels:{...next.preferences.channels,pool:{inApp:true,email:1}}}});
+ await write(409,second.session,next);
+ const saved=await write(200,first.session,next);assert.deepEqual(saved.data,{...next,revision:1});
+ await write(409,first.session,next);
+ const two=await prefs(second);assert.deepEqual(two.data.preferences,d.preferences);
+ const competing=[{...saved.data,preferences:{...saved.data.preferences,days:1}},{...saved.data,preferences:{...saved.data.preferences,days:3}}];
+ const races=await Promise.all(competing.map(x=>fetch(h.url+api,{method:'POST',headers:{Origin:h.url,Cookie:first.session,'Content-Type':'application/json'},body:JSON.stringify(x)})));
+ assert.deepEqual(races.map(r=>r.status).sort(),[200,409]);
+ assert.equal((await prefs(first)).data.revision,2);
+ const contestId='8f60a53a-24b2-455a-ae02-6346d40142cf',path='/api/competitions/'+contestId;
+ const created=await create(host,{title:'Local test notifications'});h.sqlite.prepare('UPDATE competitions SET id=? WHERE id=?').run(contestId,created.id);
+ await call(path+'/entries',201,{session:first.session,body:{team:'First test team',slogan:'Local only'}});
+ await call(path+'/entries',201,{session:second.session,body:{team:'Second test team',slogan:'Local only'}});
+ const msg=await call(path+'/announcements',201,{session:host.session,body:{title:'Local announcement',message:'Testing original notification bell',audience:'participants'}});
+ const inbox='/api/notifications',read=inbox+'/'+msg.data.id+'/read';
+ const f=await call(inbox,200,{session:first.session});assert.equal(f.data.viewer,first.handle);assert.equal(f.data.unread,1);
+ const switched=await fetch(h.url+read,{method:'POST',headers:{Origin:h.url,Cookie:second.session,'X-Hustly-Viewer':first.handle,'Content-Type':'application/json'},body:'{}'});
+ assert.equal(switched.status,409);
+ if(process.env.HH_CHROMIUM_PATH){
+  await signup('hustly-btc3');
+  const {readFileSync}=await import('node:fs');h.sqlite.exec(readFileSync(new URL('../../seeds/v47-samples.sql',import.meta.url),'utf8'));
+  const {chromium}=createRequire(import.meta.url)('playwright');
+  browser=await chromium.launch({headless:true,executablePath:process.env.HH_CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
+  const ctx=await browser.newContext(),page=await ctx.newPage();
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await ctx.route('**/*',r=>new URL(r.request().url()).origin===h.url?r.continue():r.abort());
+  async function changeTo(a){
+   const [name,value]=a.session.split('=');
+   await ctx.addCookies([{name,value,domain:'127.0.0.1',path:'/',sameSite:'Lax',secure:true,httpOnly:true}]);
+   await page.goto(h.url+'/');
+   await page.locator('#nb-trigger').waitFor();
+  }
+  const bell=page.locator('#nb-trigger');
+  const action=a=>page.locator('[data-nb-action="'+a+'"]');
+  const until=async(fn)=>{for(let n=0;n<80;n++){if(await fn())return;await new Promise(r=>setTimeout(r,50));}throw Error('Timed out waiting for server result');};
+  await changeTo(second);
+  await bell.click();await page.getByText('Local announcement',{exact:true}).waitFor();await action('settings').click();
+  const days=page.locator('[data-nb-action=days][data-nb-value="7"]');await days.click();
+  await until(async()=>(await prefs(second)).data.preferences.days===7);
+  await page.reload();await bell.click();await action('settings').click();
+  await until(async()=>await days.getAttribute('aria-pressed')==='true');
+  await bell.click();await page.getByText('Local announcement',{exact:true}).click();
+  await page.waitForURL('**/competitions/'+contestId+'**');await page.locator('[data-notice-id="'+msg.data.id+'"]').first().waitFor();
+  assert.equal((await call(inbox,200,{session:second.session})).data.unread,0);
+  assert.equal((await call(inbox,200,{session:first.session})).data.unread,1);
+  await changeTo(first);await bell.click();await page.getByText('Local announcement',{exact:true}).waitFor();await action('all-read').click();
+  await until(async()=>(await call(inbox,200,{session:first.session})).data.unread===0);
+  assert.deepEqual(errors,[]);console.log('PASS Chromium: D1 announcements appear in original global bell; gear/7-day save/reload; individual read + native event navigation; mark all; account switch in same browser.');
+ }
+ console.log('PASS SQLite: strict fields, independent accounts, default reads zero writes, saved values, viewer-bound requests, race resolves 200/409, authorized inbox only.');
+}finally{await browser?.close();await h.close();}

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {seedV47} from './seed-v47.mjs';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
@@ -7,6 +8,7 @@ const root=resolve(process.argv[2]||'.');
 const prototypeDir=resolve(root,'prototype');
 const {startHarness}=await import(pathToFileURL(join(root,'backend/scripts/qa/harness.mjs')));
 const h=await startHarness(root);
+await seedV47(h);
 const {chromium}=createRequire(import.meta.url)('playwright');
 const PASSWORD='Synthetic isolation QA local-only 62';
 const label={a:'qa-state-isolation-account-a',b:'qa-state-isolation-account-b'};
@@ -20,7 +22,9 @@ const is=(node,time=5000)=>node.waitFor({state:'visible',timeout:time});
 const has=async(p,look)=>await p.getByText(look,{exact:true}).count()>0;
 const press=async(p,selector)=>{const item=fw(p,selector);await is(item);await item.click({timeout:5000});};
 const go=async(p,section)=>press(p,section==='home'?'[data-a="go:home"]:visible':'#header [data-a="go:'+section+'"]');
-const shell=p=>p.evaluate(()=>['#header','#demobar','.homebody .search','.homegrid .suggest','.home-sidebar','footer.foot'].map(s=>document.querySelector(s)?.outerHTML));
+const shell=p=>p.evaluate(()=>['#header','#demobar','.homebody .search','.homegrid .suggest','.home-sidebar','footer.foot'].map(sel=>{
+ const n=document.querySelector(sel)?.cloneNode(true);n?.querySelector('.home-profile')?.remove();if(sel==='.homegrid .suggest')n?.querySelector('p')?.remove();return n?.outerHTML;
+}));
 const readMenu=async p=>p.locator('#dialog [role="dialog"]').innerText();
 const openAccount=async p=>{await press(p,'#header [data-a="workspace-controls"]');await is(p.locator('#dialog [role="dialog"]').getByRole('heading',{name:'Account'}));};
 const home=async p=>is(p.locator('.home-grid-cards .home-listcard').first());
@@ -97,6 +101,7 @@ try{
  await p.locator('#p-title').fill(title);
  await p.locator('#p-desc').fill(note);
  await press(p,'[data-p="draft-privacy:Private"]');
+ await press(p,'[data-p="draft-recruit:Not yet"]');
  await press(p,'[data-p="draft-type:Product"]');
  await press(p,'[data-p="draft-duration:1-2 weeks"]');
  await press(p,'#project-form-one button.btn');
@@ -105,8 +110,8 @@ try{
  await is(p.locator('.activity-page').getByText(title,{exact:true}));
  await preferences(p);
  assert.equal(await p.locator(quietSel).getAttribute('aria-checked'),'false');
- await press(p,quietSel);
- assert.equal(await p.locator(quietSel).getAttribute('aria-checked'),'true');
+ await Promise.all([p.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/api/notification-preferences')&&r.ok()),press(p,quietSel)]);
+ await is(p.locator(quietSel+'[aria-checked="true"]'));
  // Put A's protected Activities in history, then use real visible Account button.
  await p.goto(h.url+'/?v47-page=activities');
  await projectList(p);await is(p.locator('.activity-page').getByText(title,{exact:true}));
@@ -145,7 +150,9 @@ try{
  await projectList(p);await is(p.locator('.activity-page').getByText(title,{exact:true}));
  await p.reload();await projectList(p);await is(p.locator('.activity-page').getByText(title,{exact:true}));
  await preferences(p);assert.equal(await p.locator(quietSel).getAttribute('aria-checked'),'true','A preference no longer present after re-login');
- assert.deepEqual(requests.filter(([m,p])=>m==='POST'&&!['/api/login','/api/logout'].includes(p)),[],'Local-only QA unexpectedly issued a project/backend write');
+ const writes=requests.filter(([m,p])=>m==='POST'&&!['/api/login','/api/logout'].includes(p)).map(([,p])=>p);
+ assert.deepEqual(writes,['/api/projects','/api/notification-preferences']);
+ assert.equal(h.sqlite.prepare('SELECT owner_id FROM projects WHERE title=?').get(title).owner_id,ca.id);
  assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
- console.log('PASS account A gets own saved project/preference back after switching and reload; no public or business-data mutations, zero JS errors');
+ console.log('PASS account A gets own saved project/preference back after switching and reload; only expected writes into the disposable QA database, zero JS errors');
 }finally{if(browser)await browser.close();await h.close();}

@@ -10,7 +10,7 @@ const h=await startHarness(process.argv[2]);
 try{
  const get=(path,headers={},method='GET')=>fetch(h.url+path,{headers,method,redirect:'manual'});
  const file=await readFile('prototype/index.html','utf8');
- const exact=mode==='legacy'?[]:[phase,...uid.map(id=>phase+'competitions/'+id)];
+ const exact=mode==='legacy'?[]:[phase,...[...uid,unknown].map(id=>phase+'competitions/'+id)];
  for(const path of exact){
   const denied=await get(path);
   assert.equal(denied.status,302,path);
@@ -39,7 +39,7 @@ try{
  if(mode!=='legacy'){
   const forbidden=await get('/v47/index.html');
   assert.equal(forbidden.status,404);
-  assert.equal((await get('/v47/competitions/'+unknown,{Cookie})).status,404);
+  assert.equal((await get('/api/competitions/'+unknown,{Cookie})).status,404);
   const login=await get('/login');
   assert.equal(login.status,200);
   assert.match(await login.text(),new RegExp('data-v47-ui="'+mode+'"'));
@@ -52,7 +52,7 @@ try{
   assert.equal((await get(phase,{Cookie})).status,302);
  }
  if(mode==='root'){
-  for(const path of ['/live','/live/competitions/'+uid[0],'/competitions/'+unknown,'/competitions/'+uid[1]+'/manage']){
+  for(const path of ['/live','/live/competitions/'+uid[0],'/competitions/'+uid[1]+'/manage']){
    const r=await get(path);
    assert.equal(r.status,200,path);
    assert.match(await r.text(),/id="account"/,path);

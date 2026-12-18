@@ -45,6 +45,17 @@ for(const shell of ['index.html','projects/index.html']){
   return attr.replace(asset,asset+'?v='+createHash('sha256').update(readFileSync(file)).digest('hex').slice(0,10));
  }));
 }
+if(v47Mode!=='legacy'){
+ const base=readFileSync(new URL('index.html',target),'utf8');
+ for(const [name,title] of [['login','Đăng nhập'],['signup','Tạo tài khoản']]){
+  const neutral=base.replace('<body>','<body class="live-auth-mode">')
+   .replace('<title>hackHustly · Cuộc thi</title>','<title>'+title+'</title>')
+   .replace('hackHustly là ứng dụng cuộc thi độc lập.','Đăng nhập bằng tài khoản thử nghiệm.')
+   .replace('<a class="live-logo" href="/" aria-label="hackHustly trang chủ">hack<span>Hustly</span></a>','')
+   .replace(/<footer class="live-footer">[\s\S]*?<\/footer>/,'<footer class="live-footer"></footer>');
+  writeFileSync(new URL(name+'-v47.html',target),neutral);
+ }
+}
 const database_id=process.env.HUSTLY_D1_DATABASE_ID;
 if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(database_id??''))throw new Error('Set HUSTLY_D1_DATABASE_ID in the Cloudflare build environment.');
 writeFileSync(new URL('wrangler.generated.json',here),JSON.stringify({

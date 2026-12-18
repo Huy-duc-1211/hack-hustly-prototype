@@ -75,3 +75,22 @@ Menu Account của v47 có thêm **Đăng xuất** để kết thúc phiên máy
 ```sh
 HH_CHROMIUM_PATH=/path/to/chromium node backend/scripts/qa/v47-account-browser.mjs .
 ```
+
+## Dữ liệu thật trong giao diện v47
+
+Bản phát hành này dùng các API hiện có trên cùng tên miền cho danh sách cuộc thi, danh mục mẫu, Hoạt động, Dự án, hồ sơ và chuông/cài đặt thông báo. Luồng tạo cuộc thi từ mẫu form chữ, duyệt đội/nộp PDF/nhận xét/trao giải cũng dùng D1; không chuyển sang giao diện cũ. Database kiểm quyền từng tài khoản.
+
+Hai migration 0011–0012 nhập đúng 13 cuộc thi mẫu và 6 dự án mẫu cho tài khoản chuyên dùng `hustly-btc3` đã được tạo trước khi triển khai. Các mẫu chỉ để xem; dữ liệu hiển thị gốc lấy từ bản ghi mẫu đã xác thực. Mẫu không xuất hiện thêm bản sao trong API danh sách chung; không đổi quyền/dữ liệu hai cuộc thi TEST hiện có. Nếu phải khởi tạo môi trường rỗng, tạo tài khoản đó bằng luồng đăng ký rồi chạy `backend/seeds/v47-samples.sql` riêng. Không dùng lại mật khẩu, dữ liệu thử hoặc thông tin cá nhân của môi trường khác.
+
+Kiểm tra từ gốc repo:
+```sh
+node backend/scripts/build-v47-seed.mjs --check
+node backend/scripts/qa/v47-mine.mjs .
+node backend/scripts/qa/v47-sample-catalog.mjs .
+export HH_CHROMIUM_PATH=/path/to/chromium
+for name in v47-auth-browser v47-account-browser v47-catalog-browser v47-creator-real v47-host-actions v47-notification-db; do
+  node "backend/scripts/qa/$name.mjs" . || exit 1
+done
+```
+
+Chỉ dùng dữ liệu thử; chưa có gửi email, lưu ảnh dự án, mốc dự án, công cụ nộp riêng nhiều vòng, hay mọi kiểu câu hỏi đăng ký. Giao diện hiển thị rõ những thao tác chưa được hỗ trợ, không ghi thành công giả.

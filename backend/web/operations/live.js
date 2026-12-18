@@ -6,7 +6,6 @@ const statuses={registered:'Đã đăng ký',advanced:'Qua vòng',submitted:'Đ�
 const uuid=/^[0-9a-f-]{36}$/;
 const base='/api/competitions';
 const v47Mode=document.documentElement.dataset.v47Ui;
-const v47Events=new Set(['8f60a53a-24b2-455a-ae02-6346d40142cf','14002697-b0f2-49d3-a7f4-d529bb339753']);
 const v47Home=v47Mode==='root'?'/':v47Mode==='stage'?'/v47/':null;
 const signalV47Session=()=>{if(v47Home)try{localStorage.setItem('hustly:v47-session-change',Date.now()+'-'+Math.random());}catch{}};
 const legacyPrefix=v47Mode==='root'&&/^\/live(?:\/|$)/.test(location.pathname)?'/live':'';
@@ -26,7 +25,7 @@ function parseRoute(path){
 function readReturn(){
  const to=new URLSearchParams(location.search).get('next');
  const v47RouteReturn=/^\/(v47\/)?competitions\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.exec(to??'');
- if(v47RouteReturn&&v47Events.has(v47RouteReturn[2])&&(v47Mode==='root'||(v47Mode==='stage'&&v47RouteReturn[1])))return {name:'event',id:v47RouteReturn[2],href:to};
+ if(v47RouteReturn&&(v47Mode==='root'||(v47Mode==='stage'&&v47RouteReturn[1])))return {name:'event',id:v47RouteReturn[2],href:to};
  if(v47Home&&(to===v47Home||to==='/v47/'||to==='/v47/event-page-draft/'||(v47Mode==='root'&&to==='/event-page-draft/')))return {name:'home',id:null,href:to};
  const legacyReturn=/^\/live\/competitions\/([a-f0-9-]{36})$/.exec(to??'');
  if(v47Mode==='root'&&legacyReturn)return {name:'event',id:legacyReturn[1],href:to};

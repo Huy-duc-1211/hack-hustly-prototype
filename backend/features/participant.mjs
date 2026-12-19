@@ -1,3 +1,4 @@
+import {prepareRoundAdvance} from './round-workflow.mjs';
 const MAX_MEMBERS=9; // Plus the authenticated account holder.
 const clean=(input,max,min=0)=>{
  if(typeof input!=='string')return null;
@@ -30,7 +31,7 @@ function parseRegistration(body,account){
  if(unique.size!==names.length||unique.has(account.handle.normalize('NFKC').toLowerCase()))return null;
  return {team,note,details:{slogan,leader:account.handle,members:names}};
 }
-export async function registerParticipant({db,contestId,account,body,now}){
+export async function registerParticipant({db,contestId,account,body,now,localAcademicDemo=false}){
  const ids=body.inviteIds;
  const verified=ids!==undefined;
  if(verified&&(!Array.isArray(ids)||ids.length>MAX_MEMBERS||new Set(ids).size!==ids.length||ids.some(x=>typeof x!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x))||body.members!==undefined))return denied(422,'Danh sách thành viên chưa hợp lệ.');
@@ -53,11 +54,15 @@ export async function registerParticipant({db,contestId,account,body,now}){
  // The deadline and published state are checked in the same statement as the write.
  const insert=db.prepare("INSERT INTO entries(id,competition_id,account_id,team,note,created_at,application_json) SELECT ?,id,?,?,?,?,? FROM competitions WHERE id=? AND visibility='published' AND registration_close>? AND owner_id<>? AND COALESCE((SELECT registration_opens_at FROM competition_organizer WHERE competition_id=competitions.id),0)<=? AND COALESCE((SELECT revision FROM competition_organizer WHERE competition_id=competitions.id),0)=? AND NOT EXISTS (SELECT 1 FROM competition_team_invites ti WHERE ti.competition_id=competitions.id AND ti.invitee_id=? AND ti.entry_id IS NOT NULL)"+(markers?' AND (SELECT COUNT(*)'+claimable+')=?':'')+" ON CONFLICT(competition_id,account_id) DO NOTHING")
    .bind(id,account.id,app.team,app.note,now,JSON.stringify(app.details),contestId,now,account.id,now,meta?.revision??0,account.id,...(markers?[...qualifiers,ids.length]:[]));
- let result;
+ const statements=[insert];
  if(markers){
   const link=db.prepare("UPDATE competition_team_invites SET entry_id=?,updated_at=? WHERE competition_id=? AND leader_id=? AND status='accepted' AND entry_id IS NULL AND id IN ("+markers+") AND EXISTS(SELECT 1 FROM entries WHERE id=?)").bind(id,now,contestId,account.id,...ids,id);
-  [result]=await db.batch([insert,link]);
- }else result=await insert.run();
+  statements.push(link);
+ }
+ // This freshly generated ID cannot match an earlier registration. Admission
+ // is in the same atomic batch as registration and accepted invitation links.
+ if(localAcademicDemo&&verified)statements.push(prepareRoundAdvance({db,contest:contestId,entry:id,now,localAcademicDemo:true}));
+ const [result]=statements.length>1?await db.batch(statements):[await insert.run()];
  if(!(result.meta?.changes>0))return denied(409,'Đã đăng ký hoặc đã đóng đăng ký.');
  return {status:201,data:{id,receipt:{id,received_at:now}}};
 }

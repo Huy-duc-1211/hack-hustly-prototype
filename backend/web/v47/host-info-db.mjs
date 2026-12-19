@@ -1,3 +1,4 @@
+import {ROUND_DESCRIPTION_MAX} from '../../features/organizer-limits.mjs';
 /** Bind native organizer information tabs to the revisioned Worker. */
 export default function addHostInfoDb(source){
  const once=(a,b)=>{if(source.split(a).length!==2)throw Error('v47 organizer information anchor: '+a.slice(0,85));source=source.replace(a,()=>b);};
@@ -16,8 +17,9 @@ export default function addHostInfoDb(source){
    if(value===fallback)return fallback;
    throw statusError(422,'Phân loại này chưa được hỗ trợ.');
   };
-  const layouts={hostCompTitle:160,hostCompOrg:160,hostCompDesc:4000,createBooklet:1024};
-  const limits=id=>layouts[id]??(id.startsWith('cRoundName')?120:id.startsWith('cRoundDesc')?600:id.startsWith('cPrizeName')?120:id.startsWith('cPrizeDesc')?400:id.startsWith('cContactName')?100:id.startsWith('cContactRole')?80:id.startsWith('cContactSocial')?1024:0);
+   const roundDescriptionMax=${ROUND_DESCRIPTION_MAX};
+   const layouts={hostCompTitle:160,hostCompOrg:160,hostCompDesc:4000,createBooklet:1024};
+  const limits=id=>layouts[id]??(id.startsWith('cRoundName')?120:id.startsWith('cRoundDesc')?roundDescriptionMax:id.startsWith('cPrizeName')?120:id.startsWith('cPrizeDesc')?400:id.startsWith('cContactName')?100:id.startsWith('cContactRole')?80:id.startsWith('cContactSocial')?1024:0);
   const localTime=n=>Number.isSafeInteger(n)&&n>0&&n<=8640000000000000-25200000?new Date(n+25200000).toISOString().slice(0,16).split('T'):['',''];
   function apiTime(date,time,original){
    const [existing,h]=localTime(original);
@@ -36,8 +38,10 @@ export default function addHostInfoDb(source){
    const rounds=v.rounds.map((r,i)=>{
     const prior=original.rounds.find(x=>x.id===r.id);
     if(!prior&&snapshot.calendarLocked)throw statusError(409,'Không thể thêm vòng khi đã có đội đăng ký.');
-    const final=prior?.submission_kind==='link';
-    const data={id:prior?.id??null,name:text(r.name??'',120,true),description:text(r.desc??'',600),starts_at:prior?.starts_at,ends_at:prior?.ends_at,submission_kind:prior?.submission_kind??'none'};
+    const final=prior?.submission_kind==='link'&&original.rounds.filter(x=>x.submission_kind==='link').length===1;
+     const description=r.desc??'';
+     if(typeof description==='string'&&description.trim().length>roundDescriptionMax)throw statusError(422,'Mô tả vòng '+(i+1)+' chỉ được tối đa '+roundDescriptionMax.toLocaleString('vi-VN')+' ký tự.');
+     const data={id:prior?.id??null,name:text(r.name??'',120,true),description:text(description,roundDescriptionMax),starts_at:prior?.starts_at,ends_at:prior?.ends_at,submission_kind:prior?.submission_kind??'none'};
     if(final){data.starts_at=registrationClose;data.ends_at=submissionClose;}
     else if(!snapshot.calendarLocked){
      data.starts_at=apiTime(r['cRoundStart'+i],r['cRoundStart'+i+'Time'],prior?.starts_at);
@@ -56,6 +60,7 @@ export default function addHostInfoDb(source){
   }`);
  span("    // The public model may not carry administrative display-only fields.","  function decorate(bridge) {",String.raw`    // Use organizer configuration, not public/inferred entries or stand-alone award records.
     const d=contest.details;
+    contest.v47Registration={min:info.teamMin,max:info.teamMax,questions:(Array.isArray(info.questions)?info.questions:[]).filter(q=>typeof q==='string'&&q.trim())};
     d.createBooklet=info.booklet||'';
     d.createLocation=info.location||'';
     d.createCategory=ui(categories,info.category)||info.category||'';
@@ -81,7 +86,7 @@ export default function addHostInfoDb(source){
       const readOnly=locked||!!busy,snapshotRows=new Map((configuration?.rounds||[]).map(r=>[r.id,r]));
       const editor=hostInfoDraft(),published=model.results.published;
       const globalDate=id=>!readOnly&&!calendarLocked&&/^create(?:AppStart|AppEnd|DateEnd)(?:Text|Time)?$/.test(id);
-      const schedule=i=>!readOnly&&!calendarLocked&&snapshotRows.get(editor.rounds[i]?.id)?.submission_kind!=='link';
+      const schedule=i=>!readOnly&&!calendarLocked&&(model.roundWorkflow||snapshotRows.get(editor.rounds[i]?.id)?.submission_kind!=='link');
       for(const node of form.querySelectorAll('input,select,textarea')){
        const id=node.id,n=node.name,end=id.match(/^cRound(?:Start|End)(\d+)(?:Text|Time)?$/);
        const supported=basicFields.has(id)||n==='createHost'||n==='createAudience'||globalDate(id)||
@@ -151,6 +156,20 @@ export default function addHostInfoDb(source){
       finally{tracker.busy=false;if(current(bridge,id)){if(wrote)bridge.render();else{bridge.withContext(()=>hostInfoSync());bridge.decorate();}}}
     })();
 `);
+ once("    if(action==='htab'&&value==='info'){\n      bridge.navigate('host','info');", "    if(action==='htab'&&['info','registration'].includes(value)){\n      bridge.navigate('host',value);");
+ once("function hostRegistrationEditor(){",String.raw`function hostPublishedRegistration(contest){
+  const config=contest.v47Registration,t=hostRegT;
+  const heading='<div class="host-ops-head"><div><h2>'+t('Registration method','Phương thức đăng ký')+'</h2></div></div>';
+  if(!config)return '<section class="host-ops stack">'+heading+'<p class="muted" role="status">'+t('Registration settings are unavailable. Reload the competition to try again.','Không tải được cấu hình đăng ký. Hãy tải lại cuộc thi để thử lại.')+'</p></section>';
+  const size=Number.isInteger(config.min)&&Number.isInteger(config.max)?'<p>'+t('Team size: ','Quy mô đội: ')+config.min+(config.max===config.min?'':'–'+config.max)+'</p>':'';
+  const questions=config.questions.length?'<ol>'+config.questions.map(q=>'<li data-no-i18n>'+esc(q)+'</li>').join('')+'</ol>':'<p class="muted">'+t('No additional questions have been configured.','Chưa có câu hỏi bổ sung.')+'</p>';
+  return '<section class="host-ops stack" data-persisted-registration>'+heading+
+   card('<h3>'+t('On-platform registration form','Biểu mẫu đăng ký trên Hustly')+'</h3>'+size,'stack')+
+   card('<h3>'+t('Additional questions','Câu hỏi bổ sung')+'</h3>'+questions,'stack')+
+   '<p class="small muted">'+t('Showing saved settings. Changing the method or editing questions is not available on this screen.','Đang hiển thị cấu hình đã lưu. Màn này chưa hỗ trợ đổi phương thức hoặc chỉnh sửa câu hỏi.')+'</p></section>';
+ }
+function hostRegistrationEditor(){
+ if(s.c?.actualId)return hostPublishedRegistration(s.c);`);
  once("const hostInfoRoundsLocked=()=>!!(", "const hostInfoRoundsLocked=()=>s.c?.actualId?!!s.c.v47CalendarLocked:!!(");
  once(" if(action==='add'&&group!=='banners'&&list.length<30){list.push({});return true;}",String.raw` if(s.c.actualId){
   const final=list.findIndex(x=>x.kind==='link');

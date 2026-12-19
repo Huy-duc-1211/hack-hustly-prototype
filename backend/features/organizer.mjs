@@ -1,4 +1,5 @@
 import {readProjectCreate as readRasterMultipart} from './project-content.mjs';
+import {ROUND_DESCRIPTION_MAX} from './organizer-limits.mjs';
 /** Organizer-owned drafts and publication configuration. Runtime is Cloudflare D1. */
 const ID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const idRe = new RegExp('^'+ID+'$');
@@ -6,6 +7,8 @@ const eventReg = new RegExp('^/api/competitions/('+ID+')/(organizer|rounds)(/pub
 const draftReg = new RegExp('^/api/organizer/drafts(?:/('+ID+')(/publish)?)?$');
 const year = 366*86400000;
 const maxEpoch = 8640000000000000;
+// Eight round descriptions plus bounded UTF-8/JSON-encoded configuration fields.
+const organizerConfigBodyMax=320*1024;
 const baseColumns = 'id,owner_id,title,organization,description,registration_close,submission_close,visibility,created_at,competition_type,category,organizer_type,audience';
 const facetOptions = {
  competition_type:['Hackathon','Thi giải tình huống','Pitch / Khởi nghiệp','Tranh biện / MUN','Nghiên cứu / Bài viết'],
@@ -19,6 +22,10 @@ const text=(v,max,label,needed=false)=>{
  if(v===undefined||v===null)v='';
  if(typeof v!=='string'||v.trim().length>max||needed&&!v.trim())bad(label+' không hợp lệ.');
  return v.trim();
+};
+const roundDescription=(v,i)=>{
+ if(typeof v==='string'&&v.trim().length>ROUND_DESCRIPTION_MAX)bad('Mô tả vòng '+(i+1)+' chỉ được tối đa '+ROUND_DESCRIPTION_MAX.toLocaleString('vi-VN')+' ký tự.');
+ return text(v,ROUND_DESCRIPTION_MAX,'Mô tả vòng '+(i+1));
 };
 const url=(v,label)=>{
  v=text(v,1024,label);
@@ -95,7 +102,7 @@ function clean(v,{draft=false,now,current=null,previousPrizes=null}={}){
   const currentRound=current?.rounds.find(x=>x.id===id);
   const start=time(r.starts_at,'Ngày bắt đầu vòng '+(i+1),!draft),end=time(r.ends_at,'Ngày kết thúc vòng '+(i+1),!draft);
   if(!draft&&start>=end&&(!currentRound||start!==currentRound.starts_at||end!==currentRound.ends_at))bad('Vòng '+(i+1)+' phải kết thúc sau khi bắt đầu.');
-  return {id,name:text(r.name,120,'Tên vòng '+(i+1),!draft),description:text(r.description,600,'Mô tả vòng '+(i+1)),start,end,kind};
+  return {id,name:text(r.name,120,'Tên vòng '+(i+1),!draft),description:roundDescription(r.description,i),start,end,kind};
  });
  const idList=details.rounds.map(r=>r.id).filter(Boolean);
  if(new Set(idList).size!==idList.length)bad('Có mã vòng thi trùng.');
@@ -108,7 +115,7 @@ function clean(v,{draft=false,now,current=null,previousPrizes=null}={}){
  const linkRounds=details.rounds.filter(r=>r.kind==='link');
  if(details.roundWorkflow){
   if(linkRounds.length<2)bad('Cần ít nhất hai vòng nhận bài để bật chế độ nộp riêng.');
-  if(details.rounds.at(-1).end!==details.submit||details.rounds.some(r=>r.start<details.close))bad('Tất cả vòng thi phải bắt đầu sau khi kết thúc đăng ký; vòng cuối kết thúc đúng hạn cuộc thi.');
+  if(details.rounds.some((r,i)=>r.start<details.close&&!(i===0&&current?.rounds[0]?.starts_at===r.start&&current.close===details.close)))bad('Tất cả vòng thi phải bắt đầu sau khi kết thúc đăng ký.');
  }else{
   if(linkRounds.length!==1)bad('Hiện hỗ trợ đúng một vòng nhận nộp link.');
   if(linkRounds[0]!==details.rounds.at(-1))bad('Vòng nhận nộp link phải là vòng cuối.');
@@ -137,7 +144,7 @@ function bodyCompetition(base,meta,rounds){
 async function readDraft(db,id,owner){
  return db.prepare('SELECT id,title,configuration,revision,created_at,updated_at,published_at FROM organizer_drafts WHERE id=? AND owner_id=?').bind(id,owner).first();
 }
-async function publishDraft({db,user,now,req,json,err,readBody,cap},id){
+async function publishDraft({db,user,now,req,json,err,readBody,cap,quickFilm=false},id){
  const saved=await readDraft(db,id,user.id);
  if(!saved)return err(404,'Không tìm thấy bản nháp.');
  if(saved.published_at!==null)return err(409,'Bản nháp đã được đăng.');
@@ -156,9 +163,11 @@ async function publishDraft({db,user,now,req,json,err,readBody,cap},id){
  ];
  for(let i=0;i<d.rounds.length;i++){
   const r=d.rounds[i];
-  statements.push(db.prepare(`INSERT INTO competition_rounds(id,competition_id,position,name,description,starts_at,ends_at,submission_kind) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (${guard})`).bind(crypto.randomUUID(),id,i+1,r.name,r.description,r.start,r.end,r.kind,...guardArgs));
+  const start=quickFilm&&d.roundWorkflow&&i===0?Math.min(r.start,(Math.floor(now/60000)-1)*60000):r.start;
+  statements.push(db.prepare(`INSERT INTO competition_rounds(id,competition_id,position,name,description,starts_at,ends_at,submission_kind) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (${guard})`).bind(crypto.randomUUID(),id,i+1,r.name,r.description,start,r.end,r.kind,...guardArgs));
  }
  if(d.roundWorkflow)statements.push(db.prepare('INSERT INTO round_workflow_competitions(competition_id,created_at) SELECT ?,? WHERE EXISTS ('+guard+')').bind(id,now,...guardArgs));
+ if(quickFilm&&d.roundWorkflow)statements.push(db.prepare('INSERT INTO film_contests(competition_id) SELECT ? WHERE EXISTS ('+guard+')').bind(id,...guardArgs));
  for(const prize of d.prizes)statements.push(db.prepare("INSERT INTO competition_prizes(id,competition_id,title,details,created_at) SELECT ?,?,?,?,? WHERE EXISTS ("+guard+") ON CONFLICT(competition_id,title) DO NOTHING").bind(crypto.randomUUID(),id,prize.title,prize.description,now,...guardArgs));
  // Cover and competition are stored together or neither is created.
  if(media.length){const {mime,bytes}=media[0];
@@ -170,7 +179,7 @@ async function publishDraft({db,user,now,req,json,err,readBody,cap},id){
 }
 async function editCompetition({db,user,now,req,json,err,readBody,cap},c,meta,stored){
  if(!await attempts(cap,db,'organizer-edit:'+user.id,35,now))return err(429,'Vui lòng thử lại sau.');
- const input=await readBody(req), revision=rev(input.revision);
+ const input=await readBody(req,organizerConfigBodyMax), revision=rev(input.revision);
  if(revision!==(meta?.revision??0))return err(409,'Dữ liệu đã đổi ở một thiết bị khác. Hãy tải lại.');
  const current={start:meta?.registration_opens_at??0,close:c.registration_close,submit:c.submission_close,rounds:stored.length?stored:[defaultRound(c)]};
  const oldForm=jsonObject(meta?.configuration);
@@ -253,7 +262,7 @@ export async function handleOrganizer(args){
   }
   if(verb==='POST'){
    if(!await attempts(cap,db,'organizer-draft:'+user.id,40,now))return err(429,'Vui lòng thử lại sau.');
-   const input=await readBody(req), d=clean(input.configuration,{draft:true,now});
+   const input=await readBody(req,organizerConfigBodyMax), d=clean(input.configuration,{draft:true,now});
    if(d.rounds.some(r=>r.id))return err(422,'Bản nháp mới không thể chứa mã vòng đã có.');
    const stored=JSON.stringify(storedDraft(d));
    if(!id){

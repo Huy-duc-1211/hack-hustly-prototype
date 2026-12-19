@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import {readGradingPDF} from './grading-pdf.mjs';
 import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { readFile, mkdtemp, rm, readdir } from 'node:fs/promises';
@@ -7,12 +8,12 @@ import { tmpdir } from 'node:os';
 import { resolve, join, extname, sep } from 'node:path';
 
 const types = {'.html':'text/html;charset=utf-8','.js':'text/javascript;charset=utf-8','.mjs':'text/javascript;charset=utf-8','.css':'text/css;charset=utf-8','.json':'application/json','.png':'image/png','.svg':'image/svg+xml','.woff':'font/woff','.woff2':'font/woff2','.ttf':'font/ttf','.pdf':'application/pdf'};
-export async function startHarness(input, {AI}={}) {
+export async function startHarness(input, {AI,localAcademicDemo=false}={}) {
  const dir = resolve(input || '.');
  const backend = join(dir,'backend');
  const build = spawnSync(process.execPath,[join(backend,'scripts/build.mjs')],{
   cwd:backend, encoding:'utf8',
-  env:{...process.env,HUSTLY_D1_DATABASE_ID:'00000000-0000-4000-8000-000000000000',WRANGLER_CI_OVERRIDE_NAME:'hackhustly-qa'}
+  env:{...process.env,HUSTLY_QUICK_FILM:'0',HUSTLY_D1_DATABASE_ID:'00000000-0000-4000-8000-000000000000',WRANGLER_CI_OVERRIDE_NAME:'hackhustly-qa'}
  });
  if(build.status!==0)throw Error('Build failed:\n'+build.stdout+build.stderr);
  const {default:worker}=await import(pathToFileURL(join(backend,'worker.mjs')).href);
@@ -80,7 +81,8 @@ export async function startHarness(input, {AI}={}) {
    const p=new URL(url).pathname;
    const out=p.startsWith('/__qa_prototype__/')&&['GET','HEAD'].includes(method)
     ?await staticFile(webRequest,prototypeDir,'/__qa_prototype__')
-    :await worker.fetch(webRequest,{DB:D1,ASSETS,...bindings,AI,AUTH_PEPPER:'synthetic-only-not-a-production-secret-v1'});
+    :await worker.fetch(webRequest,{DB:D1,ASSETS,...bindings,AI,readGradingPDF,AUTH_PEPPER:'synthetic-only-not-a-production-secret-v1',
+      ...(localAcademicDemo?{HUSTLY_LOCAL_DEMO_AUTO_APPROVE:'academic-ai-cv'}:{})});
    response.statusCode=out.status;
    for(const [name,value] of out.headers)if(name!=='set-cookie')response.setHeader(name,value);
    const set=out.headers.getSetCookie();if(set.length)response.setHeader('Set-Cookie',set);

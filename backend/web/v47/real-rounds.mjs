@@ -40,12 +40,13 @@ export default function addV47RealRounds(source){
    const gets=[bridge.request(bridge.api+path)];if(bridge.model.owner)gets.push(bridge.request(bridge.api+'/entries'));
    const [feed,roster]=await Promise.all(gets);if(n!==db.epoch)return;
    if(feed.viewer!==v47AccountHandle||!Array.isArray(feed.entries)||feed.owner!==bridge.model.owner)throw Error('Không tải được trạng thái vòng thi.');
-   db.states=feed.entries;db.roster=Array.isArray(roster?.entries)?roster.entries:[];db.state='ready';
+   db.states=feed.entries;db.results=feed.results;db.roster=Array.isArray(roster?.entries)?roster.entries:[];db.state='ready';
   }catch(e){if(n!==db.epoch)return;db.states=[];db.roster=[];db.state='error';db.error=e.message||'Không tải được dữ liệu vòng thi.';}
   bridge.render();
  }
  function observe(bridge){
   if(!bridge.model.roundWorkflow)return;
+  if(bridge.model.owner)grading.observe();
   db.bridge=bridge;
   if(db.state==='idle'&&(bridge.model.owner||bridge.model.entry))void load(bridge);
  }
@@ -53,6 +54,7 @@ export default function addV47RealRounds(source){
   const r=round(q);return segment+(r?'<h3 data-no-i18n>'+esc(r.name)+'</h3><p class="muted">Bài nộp và nhận xét riêng của vòng này.</p>':'');
  }
  function hostRows(q){
+  if(grading.eligible(round(q)))return grading.roster(round(q));
   if(db.state==='loading'||db.state==='idle')return '<p class="muted" role="status">Đang tải đội…</p>';
   if(db.state==='error')return '<p role="alert">'+esc(db.error)+'</p>'+btn('v47-rounds-reload','Tải lại');
   const r=round(q);if(!r)return '';
@@ -79,7 +81,7 @@ export default function addV47RealRounds(source){
     const data=await resp.json().catch(()=>({}));if(!resp.ok)throw Error(data.error||'Không thể nộp PDF.');
    }else await db.bridge.request(target,{body});
    dialog='';db.picked=null;await load(db.bridge);
-   if(db.bridge.model.owner&&v47HostTeams.active())v47HostTeams.click(db.bridge,'host-refresh','');
+   if(db.bridge.model.owner&&v47HostTeams.active()){v47HostTeams.click(db.bridge,'host-refresh','');void grading.refresh(true);}
    toast(verb==='pdf'?'Đã nộp PDF.':'Đã lưu dữ liệu vòng thi.');
   }catch(e){toast(e.message||'Không thể lưu.');}
   finally{db.busy=false;db.bridge.render();}
@@ -92,7 +94,7 @@ export default function addV47RealRounds(source){
   if(a==='close-dialog'&&dialog==='v47-round-review'){dialog='';db.picked=null;bridge.render();return true;}
   if(a==='phase-view-sub'&&bridge.model.entry){
    const r=round(v),row=entry(v);if(!r||!row?.receipt_id)return true;
-   if(row.submission_filename)location.assign(endpoint(r,bridge.model.entry.id,'pdf'));
+   if(row.submission_filename)void grading.preview(endpoint(r,bridge.model.entry.id,'pdf'),row.submission_filename);
    else if(typeof row.submission_url==='string')window.open(row.submission_url,'_blank','noopener,noreferrer');
    return true;
   }
@@ -120,7 +122,10 @@ export default function addV47RealRounds(source){
   }
   return false;
  }
- return {is,settings,entered,receipt,observe,hostRows,hostHead,click,submit,modal,selected:()=>round(participantPhase()?.key)};
+ const hostPdfCount=scope=>db.bridge?.model?.owner&&db.state==='ready'?
+  db.states.filter(row=>row.round_id===scope&&row.receipt_id&&row.submission_filename).length:null;
+ return {is,settings,entered,receipt,observe,hostRows,hostHead,hostPdfCount,click,submit,modal,selected:()=>round(participantPhase()?.key),
+  current:()=>round(s.hostRound),result:p=>db.results?.find(x=>x.round_id===round(p)?.id)};
 })();
 const v47EventBridge = (() => {`);
  return source;

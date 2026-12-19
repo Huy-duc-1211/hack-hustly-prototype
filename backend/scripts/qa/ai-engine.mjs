@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import A from '../../features/ai-engine.mjs';
+import {fillCreatorChoices} from '../../web/v47/ai-choices.mjs';
 const src='Tên cuộc thi: Sprint Lab\nĐơn vị tổ chức: CLB Sáng tạo\nĐịa điểm: Hà Nội\nMiễn phí tham gia.\nĐăng ký theo đội 2–3 thành viên, từ 08:00 ngày 15/12/2026 đến trước 21:00 ngày 05/01/2027 (UTC+7).\nVòng Hồ sơ: Nộp CV với phần việc cá nhân và kết quả dự án.\nVòng Đề xuất nhận bài từ 08:00 ngày 06/01/2027 đến trước 21:00 ngày 10/01/2027. Nộp một bản PDF tối đa 5 trang, có đường dẫn demo và kế hoạch kiểm chứng.\nChung kết yêu cầu đội đủ 3 thành viên. Bản mẫu Figma đơn thuần là chưa đủ.';
 const p=A.extract(src);
 const event={...p,id:'lab',version:1,min:2,max:3,deadline:p.deadline.date,time:p.deadline.time,general:src.split('\nVòng')[0],rounds:p.rounds.map((r,i)=>({...r,id:i}))};
@@ -135,6 +136,102 @@ check('Nhiều hơn bốn câu không trả lời theo câu đầu','Lệ phí? 
 check('Cả hai ý có nguồn','Lệ phí? Đăng ký 2 người đủ không?',/2 người đủ/);
 check('Phân biệt đăng ký với biên nhận','Trạng thái đăng ký?',/đăng ký/,{receipt:'entry.pdf',status:'Đội đã đăng ký.'});
 test('ISO và giờ cuối',()=>assert.deepEqual(A.dateList('2027-03-02 đến 2027-03-08 14:00'),[{date:'2027-03-02',time:''},{date:'2027-03-08',time:'14:00'}]));
+const formChoices={
+ category:['Technology & Engineering','Business & Economics','Policy, Law & Society'],
+ subcategories:parent=>parent==='Technology & Engineering'?['AI & Machine Learning','Software Development']:['Marketing','Other'],
+ type:['Hackathon','Case Competition'],audience:['High School Student','University Student','Professional'],
+ host:['Student Organization / University','Company / Corporate / NGO']
+};
+function fromDocument(text,initial={}){
+ const d={createCategory:'',createSubcategory:'',createSubcategories:[],createType:'',createHost:'',audience:[],...initial};
+ fillCreatorChoices(d,A.extract(text).choices,formChoices);
+ return d;
+}
+test('Nhập v3 bằng nhãn tiếng Việt, không suy đoán loại đơn vị từ tên BTC hoặc hình thức',()=>{
+ const text=['Đơn vị tổ chức: First Merge Demo','Danh mục cuộc thi: Công nghệ & Kỹ thuật','Danh mục con: AI & Học máy',
+  'Loại cuộc thi: Hackathon','Hình thức: Trực tuyến','Đối tượng tham gia: Sinh viên đại học'].join('\n');
+ assert.deepEqual(fromDocument(text),{createCategory:'Technology & Engineering',createSubcategory:'AI & Machine Learning',
+  createSubcategories:['AI & Machine Learning'],createType:'Hackathon',audience:['University Student'],createHost:''});
+ assert.deepEqual(fromDocument('Đơn vị tổ chức: Tổ chức sinh viên / Đại học\nMô tả: Hackathon cho sinh viên đại học.'),fromDocument(''));
+});
+test('Nhãn tiếng Anh, nhiều lựa chọn và dấu phẩy trong tên danh mục',()=>{
+ const d=fromDocument('Competition category: Technology & Engineering\nSub-category: AI & Học máy; Software Development\nOpen To: Professional, University Student\nHost Type: Company / Corporate / NGO');
+ assert.deepEqual(d.createSubcategories,['AI & Machine Learning','Software Development']);
+ assert.deepEqual(d.audience,['University Student','Professional']);
+ assert.equal(d.createHost,'Company / Corporate / NGO');
+ assert.equal(fromDocument('Loại hình đơn vị tổ chức: Tổ chức sinh viên / Đại học').createHost,'Student Organization / University');
+ assert.equal(fromDocument('Danh mục: Chính sách, Pháp luật & Xã hội').createCategory,'Policy, Law & Society');
+});
+test('Bỏ trống nhãn không khớp, xung đột, thiếu danh mục cha và các danh sách chỉ khớp một phần',()=>{
+ const unknown=['Danh mục: Robotics','Danh mục con: AI & Học máy','Loại cuộc thi: Hackathon mở rộng',
+  'Đối tượng: Sinh viên đại học; Khách mời','Loại đơn vị tổ chức: Công ty phần mềm'].join('\n');
+ assert.deepEqual(fromDocument(unknown),fromDocument(''));
+ assert.deepEqual(fromDocument('Danh mục con: AI & Học máy\nLoại cuộc thi: Hackathon\nCompetition type: Case Competition'),fromDocument(''));
+ assert.deepEqual(fromDocument('Danh mục: Công nghệ & Kỹ thuật\nDanh mục con: Marketing').createSubcategories,[]);
+ assert.deepEqual(fromDocument('Danh mục: Công nghệ & Kỹ thuật\nDanh mục con: AI & Học máy, Khác').createSubcategories,[]);
+});
+test('Giữ lựa chọn BTC, không nối danh mục con sang một danh mục khác',()=>{
+ const before={createCategory:'Business & Economics',createType:'Case Competition',audience:['Professional'],createHost:'Company / Corporate / NGO'};
+ const d=fromDocument('Danh mục: Công nghệ & Kỹ thuật\nDanh mục con: Marketing\nLoại cuộc thi: Hackathon\nĐối tượng: Sinh viên đại học\nLoại đơn vị tổ chức: Tổ chức sinh viên / Đại học',before);
+ assert.deepEqual(d,fromDocument('',before));
+ const initial={createCategory:'Technology & Engineering',createSubcategory:'Software Development',createSubcategories:['Software Development']};
+ assert.deepEqual(fromDocument('Danh mục: Công nghệ & Kỹ thuật\nDanh mục con: AI & Học máy',initial),fromDocument('',initial));
+});
+test('PDF xuống dòng giữa câu và dấu chấm phẩy trong địa điểm',()=>{
+ const p=A.extract([
+  'Mô tả: Đội sinh viên đề xuất một hướng phát triển cho Hustlyspace và minh họa AI giúp người',
+  'dùng như thế nào.','Hình thức: Trực tuyến',
+  'Địa điểm: Hà Nội (địa điểm quản lý; thí sinh dự thi trực tuyến)',
+  'Đối tượng tham gia: Sinh viên đại học','Quy mô đội: 2–3 người'
+ ].join('\n'));
+ assert.equal(p.desc,'Đội sinh viên đề xuất một hướng phát triển cho Hustlyspace và minh họa AI giúp người dùng như thế nào.');
+ assert.equal(p.location,'Hà Nội (địa điểm quản lý; thí sinh dự thi trực tuyến)');
+ assert.deepEqual(p.sizes,[2,3]);
+});
+test('Không nối nhãn, tiêu đề hoặc thể lệ kế tiếp vào mô tả và địa điểm',()=>{
+ const x=A.extract('Mô tả: Một câu. Câu thứ hai;\r\ncòn tiếp\r\n02 Thời gian và đăng ký\r\nĐịa điểm: Huế (cổng A;\r\nvào từ 8 giờ)\r\nMiễn phí tham gia.');
+ assert.equal(x.desc,'Một câu. Câu thứ hai; còn tiếp');
+ assert.equal(x.location,'Huế (cổng A; vào từ 8 giờ)');
+ assert.equal(A.extract('Mô tả: Đang xây dựng\nHình thức: Online').desc,'Đang xây dựng');
+ assert.equal(A.extract('Giới thiệu: Dự án\nMỗi đội có 2–3 người.').desc,'Dự án');
+ assert.equal(A.extract('Địa điểm: Hà Nội\nĐăng ký từ 08:00 ngày 19/12/2026').location,'Hà Nội');
+});
+const schedule=[
+ 'Ngày bắt đầu: 19/12/2026 08:00','Ngày kết thúc: 19/12/2026 21:00',
+ 'Ngày bắt đầu nhận đơn: 19/12/2026 08:05','Hạn nộp đơn: 19/12/2026 15:30'
+];
+test('Bốn mốc độc lập theo nhãn, kể cả khi thay đổi thứ tự',()=>{
+ for(const items of [schedule,[...schedule].reverse()]){
+  const event=A.extract(items.join('\n'));
+  assert.deepEqual([event.eventStart,event.eventEnd,event.start,event.deadline],
+   ['08:00','21:00','08:05','15:30'].map(time=>({date:'2026-12-19',time})));
+  assert.equal(event.deadlineSource,schedule[3]);assert.deepEqual(event.issues,[]);
+ }
+});
+test('Thiếu hạn nộp đơn không dùng giờ mở đơn hay giờ của vòng',()=>{
+ const event=A.extract([...schedule.slice(0,3),'Vòng 1: Hồ sơ và CV | Mở: 19/12/2026 15:35 | Đóng: 19/12/2026 16:10'].join('\n'));
+ assert.equal(event.deadline,undefined);assert.equal(event.deadlineSource,undefined);
+ assert.equal(A.extract('Bắt đầu nhận đơn ngày 19/12/2026 08:05').deadline,undefined);
+ assert.equal(A.extract('Hạn nộp đơn: 19/12/2026\n'+schedule[2]).deadline.time,'');
+ assert.equal(A.extract(schedule[3]).start,undefined);
+});
+test('Tách giờ theo vòng, giải thưởng, đầu mối và URL khỏi nội dung vòng cuối',()=>{
+ const result=A.extract([
+  'Vòng 1: Hồ sơ và CV | Mở: 19/12/2026 15:35 | Đóng: 19/12/2026 16:10',
+  'Vòng 2: Nộp proposal | Mở: 19/12/2026 16:15 | Đóng: 19/12/2026 20:55',
+  '04 Giải thưởng','Tên giải thưởng: Giải nhất','Mô tả giải thưởng: Cố vấn 30 phút.',
+  '05 Ban tổ chức và liên kết','URL trang web (trường Mạng xã hội): https://example.org/site',
+  'Tên đầu mối: Ban điều phối','Vai trò: Điều phối','URL mạng xã hội / hồ sơ: https://example.org/profile',
+  'Nguồn tham chiếu: https://example.org/ref'
+ ].join('\n'));
+ assert.equal(result.eventEnd,undefined);
+ assert.deepEqual(result.rounds.map(r=>[r.name,r.start.time,r.end.time]),[
+  ['Hồ sơ và CV','15:35','16:10'],['Nộp proposal','16:15','20:55']]);
+ assert.doesNotMatch(result.rounds[1].desc,/Giải thưởng|điều phối|https:/i);
+ assert.equal(result.site,'https://example.org/site');
+ assert.deepEqual(result.prizes,[{name:'Giải nhất',desc:'Cố vấn 30 phút.'}]);
+ assert.deepEqual(result.contacts,[{name:'Ban điều phối',role:'Điều phối',social:'https://example.org/profile'}]);
+});
 test('Ngày sai không tự điều chỉnh',()=>assert.deepEqual(A.dateList('31/02/2027'),[]));
 test('Ngày nhuận hợp lệ',()=>assert.equal(A.dateList('29/02/2028')[0].date,'2028-02-29'));
 test('Team size từ thông báo Anh',()=>assert.deepEqual(A.extract('Team size: 2–5').sizes,[2,5]));

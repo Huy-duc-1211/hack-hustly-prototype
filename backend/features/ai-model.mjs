@@ -22,7 +22,7 @@ async function select(model,instruction,data){
 }
 
 export async function parseRules(model,text){
- const parsed=engine.extract(text);
+ const parsed=engine.extract(text,{separateRubrics:true});
  const source=engine.lines(text).filter(engine.safe).join('\n').slice(0,14000);
  const fields=await select(model,'Trích nguyên văn tên cuộc thi, đơn vị tổ chức, địa điểm và đoạn giới thiệu. Trả {"title":"","org":"","location":"","desc":""}. Để trống nếu không rõ.',{source});
  let used=false;

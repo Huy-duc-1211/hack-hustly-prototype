@@ -1,5 +1,6 @@
 import {handleAI} from './features/ai.mjs';
 import {handleRoundWorkflow} from './features/round-workflow.mjs';
+import {handleGrading} from './features/grading.mjs';
 import {handleCompetitionBanner} from './features/competition-banner.mjs';
 import {handleTeamInvites} from './features/team-invites.mjs';
 import {handleNotificationPreferences} from './features/notification-preferences.mjs';
@@ -52,7 +53,7 @@ const facetChoices={
  audience:['Học sinh THPT','Sinh viên đại học','Người đi làm']
 };
 const entryRecord='id,team,note,project_url,status,review,created_at'+participantEntryColumns;
-async function api(req,env,url){
+async function api(req,env,url,execution){
  const db=env.DB, now=Date.now(), p=url.pathname, verb=req.method;
  if(!db)return err(503,'Chưa cấu hình cơ sở dữ liệu.');
  if(!['GET','POST'].includes(verb))return err(405,'Phương thức không hỗ trợ.');
@@ -101,11 +102,14 @@ async function api(req,env,url){
   const rows=await db.prepare('SELECT '+record+', COALESCE((SELECT registration_opens_at FROM competition_organizer WHERE competition_id=competitions.id),0) AS registration_open, (SELECT COUNT(*) FROM entries WHERE competition_id=competitions.id) AS entry_count, EXISTS(SELECT 1 FROM competition_banners b WHERE b.competition_id=competitions.id) AS has_banner FROM competitions WHERE visibility=? AND v47_sample_key IS NULL ORDER BY created_at DESC LIMIT 100').bind('published').all();
   return json({competitions:rows.results});
  }
- const roundFlow=await handleRoundWorkflow({db,user,p,verb,req,now,json,err,readBody});
+ const roundsContext={db,user,p,verb,req,now,json,err,readBody,env,waitUntil:execution?.waitUntil?.bind(execution)};
+ const grading=await handleGrading(roundsContext);
+ if(grading)return grading;
+ const roundFlow=await handleRoundWorkflow(roundsContext);
  if(roundFlow)return roundFlow;
  const pdf=await handlePdf({db,user,now,p,verb,req,json,err});
  if(pdf)return pdf;
- const organizer=await handleOrganizer({db,user,now,p,verb,req,json,err,readBody,cap});
+ const organizer=await handleOrganizer({db,user,now,p,verb,req,json,err,readBody,cap,quickFilm:env.HUSTLY_QUICK_FILM==='1'});
  if(organizer)return organizer;
  const teamInvites=await handleTeamInvites({db,user,now,p,verb,req,json,err,readBody,cap});
  if(teamInvites)return teamInvites;
@@ -187,7 +191,11 @@ async function api(req,env,url){
  }
  if(!entryId&&verb==='POST'){
   if(owner)return err(403,'Ban tổ chức không tự đăng ký cuộc thi của mình.');
-  const {status,data}=await registerParticipant({db,contestId:id,account:user,body:await readBody(req),now});
+  // Never auto-admit an entry in a historical contest, even if its title matches.
+  const loopback=env.HUSTLY_LOCAL_DEMO_AUTO_APPROVE==='academic-ai-cv'&&url.protocol==='http:'&&url.hostname==='127.0.0.1';
+  const localAcademicDemo=contest.title==='Academic AI Hackathon 2026'&&(loopback||
+   (env.HUSTLY_QUICK_FILM==='1'&&!!await db.prepare('SELECT 1 FROM film_contests WHERE competition_id=?').bind(id).first()));
+  const {status,data}=await registerParticipant({db,contestId:id,account:user,body:await readBody(req),now,localAcademicDemo});
   return json(data,status);
  }
  if(!entryId||verb!=='POST')return err(404,'Không tìm thấy.');
@@ -274,7 +282,7 @@ function v47Route(req,env,url){
  if(stage)return new Response('Không tìm thấy.',{status:404,headers:{'Content-Type':'text/plain;charset=UTF-8','Cache-Control':'no-store'}});
  return null;
 }
-export default {async fetch(req,env){
+export default {async fetch(req,env,execution){
  const url=new URL(req.url);
  if(!url.pathname.startsWith('/api/')){
   if(req.method==='GET'||req.method==='HEAD'){
@@ -300,7 +308,7 @@ export default {async fetch(req,env){
   }
   return env.ASSETS.fetch(req);
  }
- try{return await api(req,env,url);}catch(e){
+ try{return await api(req,env,url,execution);}catch(e){
   if(Array.isArray(e))return err(e[0],e[1]);
   console.error('Backend request failed:',e?.name||'Error');
   return err(503,'Tạm thời không truy cập được dữ liệu.');

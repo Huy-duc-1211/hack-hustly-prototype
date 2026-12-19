@@ -23,10 +23,18 @@ node scripts/release-check.mjs
 
 Bài test mở lại cùng một cơ sở dữ liệu, dùng ba tài khoản độc lập và kiểm tra trường hợp không có quyền. Đây là SQLite local, không phải kiểm thử dịch vụ D1 đã triển khai.
 
+## Bản demo 59531
+
+Worker trên nhánh `feature/shared-web` dùng `worker-cloudflare.mjs` để trích văn bản từ PDF đã nộp bằng `unpdf`. Chạy `npm ci` trong `backend` trước khi đóng gói Worker. Giữ nguyên D1 và `AUTH_PEPPER` của Worker hiện có. Các migration 0022 đến 0025 bổ sung bảng, chỉ mục, view và trigger. Không chạy seed hay nhập cơ sở dữ liệu local vào Worker.
+
+Ở giao diện v47, lịch cuộc thi mới được đặt khi bấm Tiếp. Để thử hai vòng, BTC dùng tài khoản `btc-lab` tạo `Academic AI Hackathon 2026` với hai vòng `Hồ sơ và CV` và `Nộp proposal`, bật nộp riêng từng vòng và xác nhận hai thang điểm. Sau khi đăng ký thành công, đội có thể nộp CV. BTC xác nhận điểm, chọn đội, lưu danh sách và công bố để mở proposal. Chỉ đội được chọn mới có quyền nộp tiếp. Cuộc thi đã đăng trước khi nâng cấp không được tự động đưa vào chế độ này.
+
+Đặt biến build `HUSTLY_QUICK_FILM=0` nếu cần tạo cuộc thi mới theo lịch thông thường. Bộ kiểm thử lịch tiêu chuẩn dùng tùy chọn này. Kiểm tra `GET /api/health` trên Worker sau triển khai. Thành công trả HTTP 200 và header `X-Hustly-Build` là `59531` khi bật quay nhanh.
+
 ## Deploy tự động từ GitHub bằng Cloudflare Workers Builds
 
-1. Tạo một database D1 mới tên `hack-hustly-db`; không dùng lại database của phòng TEST. Ghi lại UUID.
-2. Tạo Worker tên `hack-hustly-web` và kết nối đúng repo `Huy-duc-1211/hack-hustly-prototype`. Repo root: `backend`; nhánh Cloudflare đang triển khai: `feature/shared-web`. Giữ nguyên `main` và link prototype nộp bài trong lúc thử backend.
+1. Nếu cài đặt lần đầu, tạo một database D1 mới tên `hack-hustly-db`; không dùng lại database của phòng TEST. Ghi lại UUID.
+2. Dùng Worker `hackhustly` và kết nối đúng repo `Huy-duc-1211/hack-hustly-prototype`. Repo root: `backend`; nhánh Cloudflare đang triển khai: `feature/shared-web`. Giữ nguyên `main` và link prototype nộp bài trong lúc thử backend.
 3. Trong build variables, đặt `HUSTLY_D1_DATABASE_ID` bằng UUID vừa tạo. Trong runtime secrets, đặt `AUTH_PEPPER` là chuỗi ngẫu nhiên tối thiểu 32 ký tự. Không commit giá trị secret. Phải giữ secret ổn định trên các lần deploy.
 4. Nếu nhập UUID trực tiếp trong lệnh build thay vì build variable, thêm `HUSTLY_D1_DATABASE_ID=<uuid>` ngay trước lệnh `node scripts/build.mjs`. Build command: `node scripts/release-check.mjs && node scripts/build.mjs`
 5. Deploy command: `npx --yes wrangler@4 d1 migrations apply DB --remote --config wrangler.generated.json && npx --yes wrangler@4 deploy --config wrangler.generated.json`

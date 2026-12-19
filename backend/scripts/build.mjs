@@ -5,6 +5,7 @@ const here=new URL('../',import.meta.url), target=new URL('.build/',here);
 const prototype=new URL('../../prototype/',import.meta.url);
 const v47Mode=process.env.HUSTLY_V47_UI||'root';
 if(!['legacy','stage','root'].includes(v47Mode))throw new Error('HUSTLY_V47_UI must be legacy, stage, or root.');
+const quickFilm=v47Mode==='root' && process.env.HUSTLY_QUICK_FILM!=='0';
 const v47Customizer=new URL('web/v47/build-app.mjs',here);
 const v47App=new URL('web/v47/app.js',here);
 const hasV47Adapter=existsSync(v47Customizer)||existsSync(v47App);
@@ -28,10 +29,14 @@ if(v47Mode!=='legacy'){
  if(hasV47Adapter){
   const targetApp=new URL('app.js',v47Assets);
   const pristineApp=readFileSync(targetApp,'utf8');
-  const source=existsSync(v47Customizer)
+  let source=existsSync(v47Customizer)
    ? await (await import(v47Customizer.href)).default(pristineApp)
    : readFileSync(v47App,'utf8');
   if(typeof source!=='string'||!source.length||source===pristineApp)throw new Error('V47 adapter must add a classic JavaScript build.');
+  if(quickFilm){
+   const {renderFilm}=await import(new URL('web/v47/quick-film.mjs',here));
+   source=renderFilm(source.replaceAll('\r\n','\n'));
+  }
   new Script(source,{filename:'v47/app.js'});
   writeFileSync(targetApp,source);
  }
@@ -61,7 +66,7 @@ const database_id=process.env.HUSTLY_D1_DATABASE_ID;
 if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(database_id??''))throw new Error('Set HUSTLY_D1_DATABASE_ID in the Cloudflare build environment.');
 writeFileSync(new URL('wrangler.generated.json',here),JSON.stringify({
  name:process.env.WRANGLER_CI_OVERRIDE_NAME || 'hackhustly',workers_dev:true,
- main:'worker.mjs',
+ main:'worker-cloudflare.mjs',
  ...(process.env.HUSTLY_WORKERS_AI==='1'?{ai:{binding:'AI'}}:{}),
  compatibility_date:'2026-12-01',
  assets:{directory:'.build',binding:'ASSETS',run_worker_first:[
@@ -69,6 +74,6 @@ writeFileSync(new URL('wrangler.generated.json',here),JSON.stringify({
   ...(v47Mode==='legacy'?[]:['/v47','/v47/*']),
   ...(v47Mode==='root'?['/','/live','/live/*','/app.js','/language.js','/event-page-draft','/event-page-draft/*']:[])
  ]},
- ...(v47Mode==='legacy'?{}:{vars:{HUSTLY_V47_UI:v47Mode}}),
+ ...(v47Mode==='legacy'?{}:{vars:{HUSTLY_V47_UI:v47Mode,...(quickFilm?{HUSTLY_QUICK_FILM:'1'}:{})}}),
  d1_databases:[{binding:'DB',database_name:'hack-hustly-db',database_id,migrations_dir:'migrations'}]
 },null,2)+'\n');

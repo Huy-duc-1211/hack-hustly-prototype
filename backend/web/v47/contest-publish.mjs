@@ -1,5 +1,9 @@
+import {ROUND_DESCRIPTION_MAX} from '../../features/organizer-limits.mjs';
 /** Connect the existing creator wizard's final confirmation to actual D1 publication. */
 export default function addV47ContestPublish(source){
+ const roundField="createText('cRoundDesc'+i,'Description',r.desc,{max:";
+ if(source.split(roundField+'5000,').length!==3)throw Error('Unexpected round description fields.');
+ source=source.replaceAll(roundField+'5000,',()=>roundField+ROUND_DESCRIPTION_MAX+',');
  function once(needle,replacement){
   if(source.split(needle).length!==2)throw Error('V47 creator hook changed: '+needle);
   source=source.replace(needle,()=>replacement);
@@ -7,7 +11,8 @@ export default function addV47ContestPublish(source){
  once(" const chosen=bridge=>ids.has(bridge?.model?.id)&&", " const chosen=bridge=>uuid.test(bridge?.model?.id??'')&&");
   once('function createAction(a,v,b){',String.raw`const v47PublishedDrafts=new Map();
 let v47PublishPending=false;
-function v47ContestPayload(value){
+ function v47ContestPayload(value){
+  const roundDescriptionMax=${ROUND_DESCRIPTION_MAX};
  const d=value.details||{};
  const start=creatorDateMoment(d.createAppStart,d.createAppStartTime), close=creatorDateMoment(d.createAppEnd,d.createAppEndTime);
  const end=creatorDateMoment(d.createDateEnd,d.createDateEndTime);
@@ -27,11 +32,13 @@ function v47ContestPayload(value){
   const starts_at=creatorDateMoment(a,row['cRoundStart'+i+'Time']);
   const ends_at=creatorDateMoment(b,row['cRoundEnd'+i+'Time']);
   if(!row.name?.trim()||!Number.isSafeInteger(starts_at)||!Number.isSafeInteger(ends_at)||ends_at<=starts_at)throw Error('Mỗi vòng thi phải có tên và thời gian hợp lệ.');
-  return [{name:row.name,description:row.desc||'',starts_at,ends_at,submission_kind:'none'}];
+   const description=row.desc||'';
+   if(description.trim().length>roundDescriptionMax)throw Error('Mô tả vòng '+(i+1)+' chỉ được tối đa '+roundDescriptionMax.toLocaleString('vi-VN')+' ký tự.');
+   return [{name:row.name,description,starts_at,ends_at,submission_kind:'none'}];
  });
  const roundWorkflow=value.roundWorkflow===true;
  if(roundWorkflow){
-  if(rows.length<2||rows.some(r=>r.starts_at<close)||rows.at(-1).ends_at!==end)throw Error('Cần từ hai vòng sau hạn đăng ký. Vòng cuối phải kết thúc cùng giờ với cuộc thi.');
+  if(rows.length<2||rows.some(r=>r.starts_at<close))throw Error('Cần từ hai vòng sau hạn đăng ký.');
   for(const r of rows)r.submission_kind='link';
  }else if(!rows.length)rows.push({name:'Nộp bài',description:'',starts_at:close,ends_at:end,submission_kind:'link'});
  else {
@@ -39,6 +46,7 @@ function v47ContestPayload(value){
   if(final.starts_at!==close||final.ends_at!==end)throw Error('Vòng cuối nhận bài phải bắt đầu đúng hạn đăng ký và kết thúc vào ngày kết thúc cuộc thi.');
   final.submission_kind='link';
  }
+ if(roundWorkflow&&rows.some(r=>r.ends_at>end))throw Error('Vòng thi không được kết thúc sau ngày kết thúc cuộc thi.');
  return {title:value.title,organization:value.org,description:value.desc,location:d.createLocation||'',booklet:d.createBooklet||'',registrationOpen:start,registrationClose:close,submissionClose:end,competition_type:kind,category,organizer_type:organization,audience,teamMin:value.min,teamMax:value.max,...(roundWorkflow?{roundWorkflow:true}:{}),questions:allQs.map(q=>q.text.trim()),rounds:rows,prizes:(value.prizes||[]).filter(p=>p.name?.trim()).map(p=>({title:p.name,description:p.desc||''})),contacts:(value.contacts||[]).filter(c=>c.name?.trim()).map(c=>({name:c.name,role:c.role||'',url:c.social||''}))};
 }
 async function v47ContestPublishRequest(path,body){

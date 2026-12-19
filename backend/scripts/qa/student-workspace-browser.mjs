@@ -1,0 +1,84 @@
+
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {startHarness} from './harness.mjs';
+import {makeTester} from './contract.mjs';
+import {seedV47} from './seed-v47.mjs';
+const h=await startHarness(process.argv[2]);
+let browser;
+try{
+ await seedV47(h);
+ const {call,create,signup}=await makeTester(h);
+ const [host,joined,visitor]=await Promise.all(['qa-workspace-host','qa-workspace-joined','qa-workspace-visitor'].map(signup));
+ const event=await create(host,{title:'Synthetic Academic AI QA',description:'Cuộc thi dành cho sinh viên.'});
+ const eventUrl=event.path.replace(/^\/api/,'');
+ const n=Date.now(),cv=crypto.randomUUID(),proposal=crypto.randomUUID();
+ const insert=h.sqlite.prepare('INSERT INTO competition_rounds(id,competition_id,position,name,description,starts_at,ends_at,submission_kind) VALUES(?,?,?,?,?,?,?,?)');
+ insert.run(cv,event.id,1,'Hồ sơ và CV','Mỗi đội nộp 01 CV của đội trưởng, định dạng PDF, tối đa 2 trang. Không nhận Word.',n+86400000,n+86400000*2,'link');
+ insert.run(proposal,event.id,2,'Nộp proposal','Mỗi đội nộp 01 proposal PDF, tối đa 3 trang. Cần nêu kế hoạch thử nghiệm.',n+86400000*2,n+86400000*3,'link');
+ await call(event.path+'/entries',201,{session:joined.session,body:{team:'Synthetic QA team',slogan:'Chrome smoke test',note:''}});
+ const cvQ='CV phải nộp theo định dạng nào và tối đa bao nhiêu trang?';
+ const proposalQ='Proposal cần nộp định dạng gì và tối đa bao nhiêu trang?';
+ const mystery='Cuộc thi có xe buýt đưa đón không?';
+ const {chromium}=createRequire(import.meta.url)('playwright');
+ browser=await chromium.launch({headless:true,executablePath:process.env.HH_CHROMIUM_PATH});
+ const errors=[];
+ async function signIn(user,width,where=eventUrl){
+  const cx=await browser.newContext({viewport:{width,height:900}});
+  await cx.route('**/*',route=>new URL(route.request().url()).origin===h.url?route.continue():route.abort());
+  const p=await cx.newPage();p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(9000);
+  await p.goto(h.url+'/login?next='+encodeURIComponent(where));
+  await p.locator('[name=handle]').fill(user.handle);
+  await p.locator('[name=password]').fill(user.password);
+  await p.locator('form[data-form="login"] [type="submit"]').click();
+  await p.locator('.event-page,.admin-grid').first().waitFor();
+  return p;
+ }
+ async function send(p,question,expect){
+  const response=p.waitForResponse(r=>r.url()===h.url+event.path+'/ai/ask');
+  await p.locator('#ai-question').fill(question);
+  await p.locator('#ai-question').press('Enter');
+  const rs=await response,payload=rs.request().postDataJSON(),out=await rs.json();
+  assert.equal(payload.scope,'');
+  assert.equal(out.action,expect,JSON.stringify(out));
+  await p.locator('.ai-chat-turn').last().locator('.ai-chat-answer').getByText(/Nguồn ·|Đã chuyển tới BTC/).last().waitFor();
+  return out;
+ }
+ const visitorP=await signIn(visitor,390);
+ await visitorP.locator('#ai-launcher').click();
+ await visitorP.locator('#assistant .ai-chat-shell').waitFor();
+ assert.equal(await visitorP.locator('#ai-scope').count(),0);
+ const first=await send(visitorP,cvQ,'answer');
+ assert.match(first.body,/2 trang/);assert.match(first.source,/Hồ sơ và CV/);
+ const p=await signIn(joined,1280);
+ await p.locator('[data-a="etab:teams"],[data-a="etab:team"]').filter({visible:true}).first().click();
+ await p.locator('.pool-tabs [data-a="etab:ai-chat"]').click();
+ const panel=p.locator('#ai-workspace');
+ await panel.locator('.ai-chat-shell').waitFor();
+ assert.equal(await p.locator('.pool-tabs [data-a="etab:ai-chat"]').getAttribute('aria-selected'),'true');
+ assert.equal(await p.locator('#ai-scope').count(),0);
+ assert.ok((await panel.boundingBox()).width>750);
+ const cvA=await send(p,cvQ,'answer');assert.match(cvA.body,/2 trang/);
+ const right=await panel.locator('.ai-chat-turn .is-user').last().boundingBox();
+ const left=await panel.locator('.ai-chat-answer .ai-chat-bubble').last().boundingBox();
+ assert.ok(right.x>left.x+100,JSON.stringify({right,left}));
+ await p.locator('.pool-tabs [data-a="etab:discussion"]').click();
+ await p.locator('#ai-discussion-entry').click();
+ await p.locator('#assistant .ai-chat-shell').waitFor();
+ assert.equal(await p.locator('#ai-scope').count(),0);
+ assert.match(await p.locator('#assistant #ai-chat-messages').innerText(),/2 trang/);
+ const proposalA=await send(p,proposalQ,'answer');assert.match(proposalA.body,/3 trang/);assert.match(proposalA.source,/proposal/);
+ await p.locator('#assistant [data-ai="close"]').click();
+ await p.locator('#ai-launcher').click();
+ assert.match(await p.locator('#assistant #ai-chat-messages').innerText(),/3 trang/);
+ await p.locator('.pool-tabs [data-a="etab:ai-chat"]').click();
+ assert.match(await panel.locator('#ai-chat-messages').innerText(),/3 trang/);
+ await send(p,mystery,'transfer');
+ const a=await signIn(host,1280);
+ if(!await a.locator('.adminnav').count())await a.locator('[data-a="go:host"]').first().click();
+ await a.locator('.adminnav [data-ai="inbox"]').click();
+ await a.locator('#ai-inbox-pane').getByText(mystery,{exact:true}).first().waitFor();
+ assert.equal(await a.locator('[data-a="etab:ai-chat"]').count(),0);
+ assert.deepEqual(errors,[]);
+ console.log('PASS Chrome across visitor floating, joined top-tab workspace, bubbles, shared history, Discussion, CV and proposal automatic answers and organizer escalation.');
+}finally{await browser?.close();await h.close();}

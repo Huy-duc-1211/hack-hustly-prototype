@@ -4,9 +4,11 @@ export default function addHostTeams(source){
  once("function hostRosterMetrics(q,t=s.team){","function hostRosterMetrics(q,t=s.team){\n if(s.c?.actualId&&v47HostTeams.active())return v47HostTeams.metrics(q);");
  once("function hostRosterResults(q){","function hostRosterResults(q){\n if(s.c?.actualId&&v47HostTeams.active())return v47HostTeams.results(q);");
  once("}else if(tab==='teams'&&multiPhases(c)){","}else if(tab==='teams'&&!c.actualId&&multiPhases(c)){");
+ once("main=hostRosterMetrics(q)+card(phase,'round-panel stack')+hostRosterView(q);","main=hostRosterMetrics(q)+(c.actualId&&v47HostTeams.active()?v47HostTeams.frame(q,segment,phase):card(phase,'round-panel stack'))+hostRosterView(q);");
  once("const phase=hostRoundWorkflowMarkup(q,segment);","const phase=c.actualId&&v47HostTeams.active()?v47HostTeams.workflow(segment):hostRoundWorkflowMarkup(q,segment);");
  once(" if(model.owner&&window.hustlyV47Organizer?.click?.(args))return true;"," if(model.owner&&v47HostTeams.click(bridge,action,value))return true;\n if(model.owner&&window.hustlyV47Organizer?.click?.(args))return true;");
  once(" if(model.owner&&window.hustlyV47Organizer?.submit?.(args))return true;"," if(model.owner&&v47HostTeams.submit(bridge,event))return true;\n if(model.owner&&window.hustlyV47Organizer?.submit?.(args))return true;");
+ once("action('host-export','Export data','download')","(s.c?.actualId?(q==='all'?'':action('host-export','Xuất CSV vòng này','download')):action('host-export','Export data','download'))");
  once("function renderModal(){","function renderModal(){\n if(s.c?.actualId&&dialog.startsWith('v47-host-')&&v47HostTeams.modal())return;");
  once("const v47EventBridge = (() => {",String.raw`const v47HostTeams=(()=>{
  const db={bridge:null,rows:[],prizes:[],release:false,loading:false,busy:false,error:'',picked:'',intent:'',epoch:0};
@@ -18,7 +20,54 @@ export default function addHostTeams(source){
  const entered=(r,q)=>['all','reg'].includes(q)||r.status!=='registered';
  const visible=q=>db.rows.filter(r=>entered(r,q)&&(q!=='all'||s.statusFilter!=='pending')&&(!s.teamSearch||hostRosterFold(r.team).includes(hostRosterFold(s.teamSearch))));
  const selected=()=>db.rows.find(r=>r.id===db.picked);
- async function load(bridge){
+
+const csvCell=value=>{
+   const string=String(value??'');
+   const lead=string.normalize('NFKC').replace(/^[\u0000-\u0020\u007f\s\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]+/u,'');
+   const safe=/^[=+\-@]/u.test(lead)||/^[\t\r\n]/u.test(string)?"'"+string:string;
+   return '"'+safe.replace(/"/g,'""')+'"';
+  };
+  function exportScore(n){return typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=100?n:'';}
+  async function exportRound(bridge){
+   const q=s.hostRound||'all',model=bridge.model,contest=model.id;
+   if(!active()||s.page!=='host'||s.tab!=='teams'||q==='all')return;
+   const registration=q==='reg',index=q==='build'?0:/^round-(?:[3-9]|10)$/.test(q)?Number(q.slice(6))-2:-1;
+   const round=registration?null:model.rounds[index];
+   if(!round&&!registration)return;
+   const gradingOn=Boolean(round&&grading.eligible(round));
+   const get=scope=>bridge.request(bridge.api+scope);
+   const [roster,flow,grades]=await Promise.all([get('/entries'),
+    round&&model.roundWorkflow?get('/round-workflow'):null,gradingOn?get('/grading'):null]);
+   if(!active()||bridge.model.id!==contest||s.page!=='host'||s.tab!=='teams'||s.hostRound!==q)return;
+   if(!Array.isArray(roster?.entries)||model.roundWorkflow&&round&&(!flow?.owner||!Array.isArray(flow.entries))||
+    gradingOn&&(!grades?.managed||!Array.isArray(grades.marks)||!Array.isArray(grades.lists)))throw Error('Không tải được kết quả vòng này.');
+   const entries=roster.entries.filter(e=>validId.test(e?.id??''));
+   const states=new Map(flow?.entries.filter(x=>x.round_id===round.id).map(x=>[x.entry_id,x])||[]);
+   const marks=new Map(grades?.marks.filter(x=>x.round_id===round.id).map(x=>[x.entry_id,x])||[]);
+   const released=grades?.lists.find(l=>l.round_id===round.id&&l.published&&Array.isArray(l.selected));
+   const label=registration?'Đăng ký':round.name;
+   const legacySubmission=!!round&&!model.roundWorkflow&&model.rounds.find(x=>x.submission_kind==='link')?.id===round.id;
+   const contents=[['Vòng thi','Tên đội','Trạng thái nộp / đăng ký','Trạng thái rà soát','Điểm AI gợi ý (/100)','Điểm BTC xác nhận (/100)','Kết quả đã công bố']];
+   for(const e of entries){
+    const row=states.get(e.id);
+    if(flow&&!row||legacySubmission&&e.status==='registered')continue;
+    const m=marks.get(e.id),posted=!!(row?.receipt_id||legacySubmission&&e.submission_receipt);
+    const state=posted?(m?.receipt_id===row?.receipt_id?m?.state:null):null;
+    const evaluated=state==='running'?'Đang rà':state==='ready'?'Có gợi ý':state==='unreadable'?'Không đọc được PDF':state==='manual'?'Cần xem thủ công':state==='failed'?'Rà thất bại':(!gradingOn&&(row?.status==='reviewed'||legacySubmission&&e.status==='reviewed'))?'Đã rà soát':'';
+    const usesScores=!!m?.receipt_id&&m.receipt_id===row?.receipt_id;
+    const published=released?(released.selected.includes(e.id)?(round.id===model.rounds.at(-1)?.id?'Được chọn vòng cuối':'Được chọn đi tiếp'):'Không được chọn'):'';
+    const submission=registration?'Đã đăng ký':posted?'Đã nộp':row?(round.submission_kind==='link'?'Chưa nộp':'Đã vào vòng'):legacySubmission?'Chưa nộp':'';
+    contents.push([label,e.team,submission,evaluated,usesScores?exportScore(m.score):'',usesScores?exportScore(m.official):'',published]);
+   }
+   const bytes='\uFEFF'+contents.map(line=>line.map(csvCell).join(',')).join('\r\n')+'\r\n';
+   const url=URL.createObjectURL(new Blob([bytes],{type:'text/csv;charset=utf-8'}));
+   const anchor=document.createElement('a');
+   const slug=label.toLowerCase().normalize('NFKD').replace(/đ/g,'d').replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,55);
+   anchor.href=url;anchor.download='ket-qua-vong-'+(registration?'1':index+2)+(slug?'-'+slug:'')+'.csv';
+   anchor.hidden=true;document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  }
+
+  async function load(bridge){
   const epoch=++db.epoch;db.bridge=bridge;db.loading=true;db.error='';
   bridge.render();
   try{
@@ -52,6 +101,7 @@ export default function addHostTeams(source){
  }
  function click(bridge,a,v){
   if(!bridge.model?.owner)return false;
+  if(a==='htab'&&v==='overview'&&s.page==='host'){dialog='';bridge.navigate('host','overview');return true;}
   if(a==='htab'&&v==='teams'){
    dialog='';db.bridge=bridge;db.rows=[];db.loading=true;bridge.navigate('host','teams');void load(bridge);return true;
   }
@@ -73,7 +123,8 @@ export default function addHostTeams(source){
    }
    dialog=a;bridge.render();return true;
   }
-  if(['host-export','announcement-new'].includes(a)){toast('Chức năng này chưa được nối trong màn hình này.');return true;}
+  if(a==='host-export'){void exportRound(bridge).catch(error=>toast(error.message||'Không thể xuất CSV.'));return true;}
+   if(a==='announcement-new'){toast('Chức năng này chưa được nối trong màn hình này.');return true;}
   return false;
  }
  function submit(bridge,event){
@@ -86,7 +137,8 @@ export default function addHostTeams(source){
   return false;
  }
  function metrics(q){
-  const rows=db.rows.filter(r=>entered(r,q)),people=rows.reduce((n,r)=>n+memberCount(r),0);
+  const graded=grading.eligible(v47RealRounds.current())&&grading.teams();
+  const rows=graded||db.rows.filter(r=>entered(r,q)),people=rows.reduce((n,r)=>n+(r.people||memberCount(r)),0);
   return '<div class="host-roster-counts" aria-label="Participants &amp; teams">'+[[people,'participants'],[rows.length,'teams'],[rows.length,'teams registered']].map(([n,label])=>'<div><strong>'+n+'</strong><span>'+label+'</span></div>').join('')+'</div>';
  }
  function results(q){
@@ -99,7 +151,40 @@ export default function addHostTeams(source){
  function workflow(segment){
   return segment+(!db.release&&db.rows.some(r=>r.status==='reviewed')?'<div class="row">'+btn('v47-host-open-release','Publish results')+'</div>':'');
  }
- return {active,click,submit,modal,metrics,results,workflow};
+
+ function frame(q,segment,phase){
+  const unframed=()=>card(phase,'round-panel stack');
+  if(q==='all')return unframed();
+  const model=db.bridge?.model,registration=q==='reg';
+  const index=q==='build'?0:/^round-(?:[3-9]|10)$/.test(q)?Number(q.slice(6))-2:-1;
+  const round=registration?null:model?.rounds?.[index];
+  if(!model||(!registration&&!round))return unframed();
+  const safeDate=t=>Number.isSafeInteger(Number(t))&&Number(t)>0?Number(t):null;
+  const opening=safeDate(registration?(model.raw?.registration_open||creatorDateMoment(model.contest?.details?.createAppStart,model.contest?.details?.createAppStartTime)):round.starts_at);
+  const closing=safeDate(registration?model.raw?.registration_close:round.ends_at);
+  const name=registration?'Registration':round.name;
+  const now=Date.now();
+  const state=opening&&opening>now?'Upcoming':closing&&closing<=now?'Completed':'In progress';
+  const fmt=t=>t?new Intl.DateTimeFormat(document.documentElement.lang==='vi'?'vi-VN':'en-GB',{
+   timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false
+  }).format(t):'–';
+  const ordinal=registration?1:index+2;
+  const legacyActions=(registration||!model.roundWorkflow)&&phase.startsWith(segment)?phase.slice(segment.length):'';
+  const finalRound=!registration&&index===model.rounds.length-1;
+  const statusCopy=finalRound&&model.results?.published===true?'Competition results are published.':'No round-specific results action on this screen.';
+  const guidance=registration?'<p class="small muted">Applications are collected during the registration window.</p>'
+   :'<p class="small muted">'+(round.submission_kind==='link'?'Submissions follow the schedule for this round.':'This round does not collect a submission.')+'</p>'+
+    (round.description?'<details><summary>Round info</summary><p class="host-round-guide" data-no-i18n>'+esc(round.description)+'</p></details>':'');
+  const item=(n,label,body)=>card('<h3><span>'+n+'</span> '+label+'</h3>'+body,'round-box');
+  return '<section class="card stack v47-host-round-frame" style="padding:16px;border:1px solid var(--roster-border);border-radius:12px;background:var(--roster-panel);min-width:0">'+
+   '<div class="titleline host-workflow-title"><div class="row"><h3>Round '+ordinal+' · <span data-no-i18n>'+esc(name)+'</span></h3>'+
+   '<small class="muted">'+esc(fmt(opening)+' – '+fmt(closing))+'</small>'+badge(state,state==='In progress'?'good':state==='Upcoming'?'warn':'')+'</div></div>'+
+   segment+'<div class="stage-grid workflow">'+
+   (grading.eligible(round)?grading.stages(round,guidance,item):item(1,'Rules &amp; submissions',guidance)+
+   item(2,'Advance','<p class="small muted">Review the roster below to see which teams can advance.</p>')+
+   item(3,'Publish results',legacyActions||'<p class="small muted">'+statusCopy+'</p>'))+'</div></section>';
+ }
+ return {active,click,submit,modal,metrics,results,workflow,frame};
 })();
 const v47EventBridge = (() => {`);
  return source;

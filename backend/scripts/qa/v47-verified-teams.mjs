@@ -40,7 +40,8 @@ try{
   await main.locator('.event-page [data-a="etab:apply"]').first().click();
   await main.locator('#teamName').fill(data.team);
   await main.locator('#teamDraftSlogan').fill(data.slogan);
-  await main.locator('#teamCover').setInputFiles({name:'qa.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+MzFsAAAAASUVORK5CYII=','base64')});
+  assert.equal(await main.locator('#teamCover').count(),1);
+  assert.equal(await main.locator('#teamCover').evaluate(input=>input.files.length),0);
   await main.locator('#apply-team button:is([type="submit"],:not([type]))').last().click();
   const action=(p,type)=>p.locator('[data-a="'+type+'"]');
   await action(main,'apply-add-member').click();
@@ -62,9 +63,9 @@ try{
   await ally.locator('#v47-incoming-team').waitFor();
   assert.equal((await get('/api/notifications',200,member)).data.notifications[0].unread,false);
   await action(ally,'v47-team-accept:'+row.id).click();
+  await ally.getByText('Đã chấp nhận',{exact:true}).waitFor();
   assert.deepEqual((await get('/api/notifications',200,member)).data.notifications,[]);
   console.log('PASS only invitee sees native bell invite, opens team card from home, reads independently and accepts with consent.');
-  await ally.getByText('Đã chấp nhận',{exact:true}).waitFor();
   assert.equal((await get(contest.path,200,member)).data.entry,null,'acceptance alone must not create a membership');
   await action(main,'v47-team-reload').click();
   await main.getByText('Đã chấp nhận',{exact:true}).waitFor();
@@ -79,7 +80,7 @@ try{
   await ally.reload();await ally.locator('.event-page [data-a="etab:team"]').first().click();
   await ally.getByText(data.team,{exact:true}).last().waitFor();
   assert.deepEqual(errors,[]);
-  console.log('PASS Chromium native v47: request real teammate, explicit sign-in acceptance, refresh accepted status, confirm team, second account sees same registered team.');
+  console.log('PASS Chromium native v47: register without a cover, request real teammate, explicit sign-in acceptance, refresh accepted status, confirm team, second account sees same registered team.');
  }else{
   await post(a,201,leader,{handle:member.handle});const [row]=(await get(a,200,leader)).data.invites;
   await post(entries,409,leader,{...data,inviteIds:[row.id]});

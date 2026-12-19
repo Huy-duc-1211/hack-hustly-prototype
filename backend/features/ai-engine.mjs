@@ -59,28 +59,128 @@ function size(s){
  if(/\bthi ca nhan\b/.test(v))return [1,1];
  return null;
 }
-function extract(text){
- const src=lines(text).filter(safe), obj={source:text,rounds:[],issues:[]};
- let curr=null;
+// These fields are independent local (UTC+7) wall times. Never derive an
+// event boundary from registration or from the first/last round.
+const scheduleFields=new Map([
+ ['ngay bat dau','eventStart'],['ngay bat dau cuoc thi','eventStart'],
+ ['ngay ket thuc','eventEnd'],['ngay ket thuc cuoc thi','eventEnd'],
+ ['ngay bat dau nhan don','start'],['bat dau nhan don','start'],['mo don','start'],
+ ['han nop don','deadline'],['han nhan don','deadline'],['dong don','deadline'],
+ ['han dang ky','deadline'],['han nop don dang ky','deadline']
+]);
+function addEntry(obj,kind,field,value){
+ const rows=obj[kind]??=[];
+ if(!rows.length||rows.at(-1)[field])rows.push({});
+ rows.at(-1)[field]=value;
+}
+// Only explicit form labels are evidence. A club name, contact role or
+// delivery format is not an organizer type.
+const choiceLabels=new Map([
+ ['danh muc cuoc thi','category'],['danh muc','category'],['competition category','category'],['category','category'],
+ ['danh muc con','subcategory'],['sub category','subcategory'],['subcategory','subcategory'],['sub categories','subcategory'],
+ ['loai cuoc thi','type'],['loai hinh cuoc thi','type'],['competition type','type'],
+ ['doi tuong tham gia','audience'],['doi tuong','audience'],['open to','audience'],['audience','audience'],
+ ['loai don vi to chuc','host'],['loai hinh don vi to chuc','host'],['loai don vi to chuc chi 1','host'],
+ ['host type','host'],['host type 1 only','host'],['organizer type','host']
+]);
+// PDF.js returns physical lines. Read these two free-text fields before
+// splitting the rest of the rules into sentences (including semicolons).
+function documentLines(text){
+ const rows=String(text??'').split(/\r\n?|\n/).map(clean),out=[];
+ for(let i=0;i<rows.length;i++){
+  const row=rows[i],label=norm(row.match(/^([^:：]{1,42})[:：]/)?.[1]);
+  // Keep the entire list. Splitting here could silently discard an
+  // unsupported second value and make a partial match look conclusive.
+  if(choiceLabels.has(label)){out.push(row);continue}
+  const location=label==='dia diem'||label==='location';
+  if(!location&&!['mo ta','gioi thieu','description','mo ta giai thuong'].includes(label)){
+   out.push(...lines(row));
+   continue;
+  }
+  const parts=[row];
+  let openNote=location&&/\([^)]*$/.test(row);
+  while(i+1<rows.length){
+   const next=rows[i+1],last=parts.at(-1);
+   if(location?!openNote:/[.!?]$/.test(last))break;
+   if(!next||!safe(next)||/^[^:：]{1,60}[:：]|^\d{1,2}[.)\s]|^[•–-]\s/u.test(next))break;
+   if(/^(vong |round |moi doi |doi co |mien phi |dang k[yi] |nhan don |han |giai thuong$|ban to chuc$)/.test(norm(next)))break;
+   if(next.includes(')'))openNote=false;
+   parts.push(next);i++;
+  }
+  out.push(parts.join(' '));
+ }
+ return out.filter(safe);
+}
+function extract(text,{separateRubrics=false}={}){
+ const src=documentLines(text), obj={source:text,rounds:[],issues:[]};
+ const rubricKind=s=>norm(s).match(/^(?:\d{1,2} )?(?:tieu chi cham(?: diem)?|rubric|thang diem) (?:vong )?(cv|proposal)\b/)?.[1];
+ // Only split named rubrics for an explicitly separate CV/proposal workflow.
+ // Legacy review still calls extract() without the opt-in and receives its old guidance.
+ const page=norm(text);
+ const sectionKinds=new Set(src.map(rubricKind).filter(Boolean));
+ const hasRound=k=>src.some(s=>new RegExp('^(?:\\d{1,2} )?(?:vong|round) (?:\\d+ )?.*\\b'+k+'\\b').test(norm(s)));
+ const strip=separateRubrics&&sectionKinds.size===2&&hasRound('cv')&&hasRound('proposal')&&
+  /\b(?:(?:hai|[2-8]|moi) vong (?:(?:nhan (?:bai|ho so) (?:va )?)?xet (?:duyet )?rieng|nhan (?:bai|ho so) rieng)|each round has (?:its own |separate )submission)\b/u.test(page);
+ let curr=null,inRubric=false;
+ const setDeadline=(at,line)=>{
+  if(obj.deadline&&JSON.stringify(obj.deadline)!==JSON.stringify(at))obj.issues.push('Có nhiều hạn đăng ký. BTC chọn lại mốc phù hợp.');
+  obj.deadline=at;obj.deadlineSource=line;
+ };
  for(const [i,s] of src.entries()){
+  if(strip&&rubricKind(s)){inRubric=true;continue}
+  if(inRubric){
+   // documentLines splits a numbered marker like "1." off its row.
+   if(/^\d+[.)]$/u.test(s)||/^(?:[-*•]\s*|\d+[.)]\s*)?.{2,110}?\s*[:–-]\s*\d{1,3}\s*(?:điểm|pts?|%)?\.?$/iu.test(s))continue;
+   inRubric=false;
+  }
   const n=norm(s), kv=s.match(/^(.{1,42}?)\s*[:：]\s*(.+)$/), k=kv?norm(kv[1]):'';
-  const label={ 'ten cuoc thi':'title','competition title':'title','ten su kien':'title','don vi to chuc':'org','ban to chuc':'org','organizer':'org','mo ta':'desc','gioi thieu':'desc','dia diem':'location','website':'site','link booklet':'booklet','doi tuong':'audience'}[k];
+  const choice=choiceLabels.get(k);
+  if(choice&&!curr){
+   const choices=obj.choices??={};
+   (choices[choice]??=[]).push(kv[2]);
+   if(choice==='audience')obj.audience=kv[2];
+   continue;
+  }
+  if(/^(?:\d+ )?(?:giai thuong(?: va lien he)?|ban to chuc(?: va lien ket)?|lien he|thong tin lien he)$/.test(n)){
+   curr=null;continue;
+  }
+  // Keep the footer and reference URLs out of the final round description.
+  if(k==='ten giai thuong'||k==='mo ta giai thuong'){
+   curr=null;addEntry(obj,'prizes',k==='ten giai thuong'?'name':'desc',kv[2]);continue;
+  }
+  if(['ten dau moi','ten dau moi btc','vai tro','url mang xa hoi ho so','url ho so'].includes(k)){
+   curr=null;addEntry(obj,'contacts',k.startsWith('ten ')?'name':k==='vai tro'?'role':'social',kv[2]);continue;
+  }
+  if(k==='url trang web'||k==='url trang web truong mang xa hoi'){
+   curr=null;obj.site=kv[2];continue;
+  }
+  const label={ 'ten cuoc thi':'title','competition title':'title','ten su kien':'title','don vi to chuc':'org','ban to chuc':'org','organizer':'org','mo ta':'desc','gioi thieu':'desc','description':'desc','dia diem':'location','location':'location','website':'site','link booklet':'booklet','doi tuong':'audience'}[k];
   if(typeof label==='string')obj[label]=kv[2];
   if(i===0&&!obj.title&&!kv&&s.length<130&&!/^(dang k[yi]|vong |the le$|quy dinh|doi thi |mien phi|moi doi|han |nop |thi ca nhan|doi co|yeu cau|nhan don|mo don|dong don|le phi|team size)/.test(n))obj.title=s.replace(/^(thể lệ\s+)?(cuộc thi\s+)?/iu,'').replace(/\.$/,'');
   if(!obj.org)obj.org=s.match(/(?:do\s+|bởi\s+)(.{2,80}?)\s+(?:đứng ra\s+)?tổ chức/iu)?.[1];
-  const isReg=/dang (ky|ki)|mo don|dong don|nhan don|registration/.test(n);
+  const isReg=/\b(dang k[yi]|mo don|dong don|nhan don|han nop don|registration)\b/.test(n);
   const range=size(s);
   if(range&&!obj.sizes&&(!curr||isReg)&&(!/chung ket/.test(n)||isReg)){obj.sizes=range;obj.teamSource=s}
-  const dates=dateList(s);
-  if(dates.length&&isReg&&!/vong (chung ket|de xuat)/.test(n)){
-   const isOpen=/bat dau|mo don|mo dang k[yi]|\btu |registration opens/.test(n);
-   if(isOpen||dates.length>1)obj.start=dates[0];
-   if(!isOpen||dates.length>1||/den|ket thuc|han|truoc|dong/.test(n)){
-    if(obj.deadline&&JSON.stringify(obj.deadline)!==JSON.stringify(dates.at(-1)))obj.issues.push('Có nhiều hạn đăng ký. BTC chọn lại mốc phù hợp.');
-    obj.deadline=dates.at(-1);obj.deadlineSource=s;
+  const roundDateLabel=/^(?:ngay )?(bat dau|ket thuc) vong(?: .+)?$/.exec(k);
+  const boundary=curr&&(roundDateLabel||/^(ngay bat dau|ngay ket thuc|mo|dong)$/.test(k));
+  const field=boundary?((roundDateLabel?roundDateLabel[1]==='bat dau':/^(ngay bat dau|mo)$/.test(k))?'start':'end'):scheduleFields.get(k);
+  const dates=dateList(field?kv[2]:s);
+  if(field&&dates.length<=1){
+   if(dates.length){
+    if(boundary)curr[field]=dates[0];
+    else if(field==='deadline')setDeadline(dates[0],s);
+    else obj[field]=dates[0];
    }
+   continue;
   }
-  const header=s.match(/^(?:vòng\s*(?:\d+\s*[.:\-–]?\s*)?|round\s*\d*\s*[:\-–]?\s*)([^:|\n—–]{1,52}?)(?=\s+(?:nhận bài|nhận hồ sơ|yêu cầu|từ\s+\d|diễn ra|cần|bắt đầu)|[:|—–]|$)/iu);
+  if(dates.length&&isReg&&!/vong (chung ket|de xuat)/.test(n)){
+   const isOpen=/\b(bat dau|mo don|mo dang k[yi]|tu|registration opens)\b/.test(n);
+   // "nhận" folds to "nhan", which contains "han" but is not "hạn".
+   const isClose=/\b(den|ket thuc|han|truoc|dong|deadline|registration closes)\b/.test(n);
+   if(isOpen||dates.length>1)obj.start=dates[0];
+   if(isClose||dates.length>1)setDeadline(dates.at(-1),s);
+  }
+  const header=s.match(/^(?:\d{1,2}[.)]?\s+)?(?:vòng\s*(?:\d+\s*[.:\-–]?\s*)?|round\s*\d*\s*[:\-–]?\s*)([^:|\n—–]{1,52}?)(?=\s+(?:nhận bài|nhận hồ sơ|yêu cầu|từ\s+\d|diễn ra|cần|bắt đầu)|[:|—–]|$)/iu);
   if(header||/^(chung ket|so loai|ban ket)\b/.test(n)){
     let name=clean(header?.[1]||s.split(/[\s:]+/).slice(0,2).join(' ')).replace(/[.\-]+$/,'').trim();
     if(name&&norm(name)!=='dang ky'){
@@ -88,7 +188,17 @@ function extract(text){
      obj.rounds.push(curr);
     }
   }
-  if(curr&&!label&&!isReg){curr.desc+=(curr.desc?'\n':'')+s;if(dates.length){curr.end=dates.at(-1);if(dates.length>1)curr.start=dates[0]}}
+  if(curr&&k==='ten vong thi'&&norm(kv[2])===norm(curr.name))continue;
+  if(curr&&!label&&!isReg){
+   curr.desc+=(curr.desc?'\n':'')+s;
+   const parts=s.split('|').map(x=>x.trim()).filter(x=>/^(mở|đóng)\s*[:：]/iu.test(x));
+   if(parts.length){
+    for(const part of parts){
+     const [at]=dateList(part);
+     if(at)curr[/^mở/iu.test(part)?'start':'end']=at;
+    }
+   }else if(dates.length){curr.end=dates.at(-1);if(dates.length>1)curr.start=dates[0]}
+  }
  }
  if(obj.sizes&&(obj.sizes[0]<1||obj.sizes[0]>obj.sizes[1]||obj.sizes[1]>10)){
   obj.issues.push('Quy mô đội trong tài liệu nằm ngoài khoảng 1–10 hoặc bị đảo. BTC kiểm tra lại.');delete obj.sizes;
@@ -190,14 +300,21 @@ function answer(ctx,text){
     (!/phi|gia ve/.test(n)||/\bphi\b|gia ve/.test(norm(t)))&&(!/figma/.test(n)||/figma/.test(norm(t))));
    return sourceLine?yes(sourceLine,'Thông tin cuộc thi',sourceLine):no('Chưa có căn cứ cho nội dung cụ thể này.');
  }
- const teamIntent=/(bao nhieu|may|mot|hai|ba|bon|\d+|to(i|i thieu)|toi da|du|so luong) (nguoi|thanh vien|ban)|thi (le|mot minh|ca nhan)|si so|quy mo doi|team size/.test(n);
+ if(r.id&&/\b(?:word|docx)\b/.test(n)&&/\b(?:cv|ho so|proposal|nop|gui|dinh dang)\b/.test(n)){
+  const denial=sentences.find(t=>/\b(?:khong (?:nhan|chap nhan|duoc nop)|chi nhan pdf)\b/.test(norm(t))&&/\b(?:word|docx|pdf)\b/.test(norm(t)));
+  const format=sentences.find(t=>/\bpdf\b/.test(norm(t))&&/\b(?:nop|dinh dang)\b/.test(norm(t)));
+  const conflicting=sentences.some(t=>/\b(?:chap nhan|duoc nop|nhan) (?:tep |file )?(?:word|docx)\b/.test(norm(t))&&!/\bkhong\b/.test(norm(t)));
+  if(denial&&!conflicting)return yes([...new Set([denial,format].filter(Boolean))].join(' '),source,denial);
+ }
+ const studentTeam=/\b(?:doi|nhom|team)\b/.test(n)&&/\b(?:\d+|mot|hai|ba|bon) sinh vien\b/.test(n);
+ const teamIntent=studentTeam||/(bao nhieu|may|mot|hai|ba|bon|\d+|to(i|i thieu)|toi da|du|so luong) (nguoi|thanh vien|ban)|thi (le|mot minh|ca nhan)|si so|quy mo doi|team size/.test(n);
  const timeline=/\b(han |han$|deadline|bao gio|may gio|khi nao|ngay nao|thoi gian|lich thi|dong don|mo don)/.test(n)&&!/gioi han|thanh vien/.test(n);
  const reg=/dang k[yi]|don dang|mo don|dong don|nhan don/.test(n);
  if(teamIntent&&(!/them|thay doi|doi thanh vien|thay the|rut|du phong|khac truong|nuoc ngoai|khac tinh|khac lop|cung truong|\bphi\b|bao nhieu tien/.test(n))){
    const specific=reg?null:sentences.find(v=>size(v));const range=specific?size(specific):evt.sizes;
    const src=specific||evt.teamSource;
    if(range){
-    const [a,b]=range;const count=n.match(/(?:^| )(\d+|mot|hai|ba|bon) (?:nguoi|thanh vien|ban)/)?.[1];
+    const [a,b]=range;const count=n.match(/(?:^| )(\d+|mot|hai|ba|bon) (?:nguoi|thanh vien|ban|sinh vien)/)?.[1];
     const num=Number(count)||({mot:1,hai:2,ba:3,bon:4})[count]||(/mot minh|thi le/.test(n)?1:0);
     const conflict=!specific&&(evt.min!==a||evt.max!==b);
     const info=(specific?'Vòng '+r.name:'Đăng ký')+' yêu cầu '+(a===b?a:a+'–'+b)+' thành viên.'+(num?' Đội '+num+' người '+(num>=a&&num<=b?'đủ':'chưa đủ')+' điều kiện về sĩ số.':'');
@@ -267,6 +384,7 @@ const demoLink=n=>/\b(demo|prototype|figma|ban chay|ban mau tuong tac)\b/.test(n
 function criteria(desc,type){
  const out=[],required=[],byLabel=new Map();
  const source=lines(desc).filter(safe);
+ let rubricBlock=false;
  function push(label,weight,mandatory=false){
   const key=clean(norm(label).replace(/\b(bat buoc|phai co)\b/g,''));
   const existing=byLabel.get(key);
@@ -278,7 +396,11 @@ function criteria(desc,type){
  }
  for(const v of source){
   const n=norm(v);
-  const m=v.match(/^(?:[-*•]\s*)?(.{2,110}?)\s*[:(–-]?\s*(\d{1,3})\s*(?:%|điểm|pts?)\s*\)?[.]?$/iu);
+  if(/^(?:\d{1,2} )?(?:tieu chi cham|rubric)(?: (?:proposal|bai nop|cv))?(?: \d{1,3} (?:diem|pts))?$/.test(n)){rubricBlock=true;continue;}
+  const row=v.replace(/;\s*$/u,'');
+  const m=row.match(/^(?:[-*•]\s*)?(.{2,110}?)\s*[:(–-]?\s*(\d{1,3})\s*(?:%|điểm|pts?)\s*\)?[.]?$/iu)||
+   (rubricBlock&&row.match(/^(?:[-*•]\s*)?(.{2,110}?)\s*:\s*(\d{1,3})[.]?$/u));
+  if(!m)rubricBlock=false;
   if(m)push(m[1].replace(/^tiêu chí\s*[:\-]?\s*/iu,''),Math.min(100,+m[2]),requiredLabel(n));
   else if(requiredLabel(n))required.push(v.replace(/^[-*•]\s*|[.;]$/gu,''));
  }
@@ -287,10 +409,10 @@ function criteria(desc,type){
   if(/du an|kinh nghiem|nghien cuu/.test(n))push('Kinh nghiệm dự án',35);
   if(/ca nhan|vai tro|phan viec|dong gop/.test(n))push('Đóng góp cá nhân',35);
   if(/bang chung|ket qua|so lieu|thanh tich/.test(n))push('Kết quả có số liệu',30);
-  if(/van de|insight|nhu cau/.test(n))push('Vấn đề người dùng',25);
-  if(/giai phap|san pham/.test(n))push('Giải pháp',25);
-  if(/kiem chung|thu nghiem|do luong/.test(n))push('Kế hoạch kiểm chứng',25);
-  if(/demo|duong dan|link/.test(n)&&!required.some(s=>demoLink(norm(s))))push('Đường dẫn demo',25,true);
+  if(type!=='cv'&&/van de|insight|nhu cau/.test(n))push('Vấn đề người dùng',25);
+  if(type!=='cv'&&/giai phap|san pham/.test(n))push('Giải pháp',25);
+  if(type!=='cv'&&/kiem chung|thu nghiem|do luong/.test(n))push('Kế hoạch kiểm chứng',25);
+  if(type!=='cv'&&/demo|duong dan|link/.test(n)&&!required.some(s=>demoLink(norm(s))))push('Đường dẫn demo',25,true);
  }
  // Check unweighted requirements even when the scored rubric already totals 100.
  for(const label of required){
@@ -334,24 +456,26 @@ function evaluate(rubric,text,ocr=false){
  const raw=lines(measurements(text)).filter(safe).filter(t=>!/@|^(?:email|điện thoại|sđt|ngày sinh|giới tính|tên trường|họ tên|địa chỉ|quốc tịch|tôn giáo|dân tộc|tình trạng hôn nhân|date of birth|gender|address|nationality)\s*:/i.test(t));
  const demoLines=raw.map((line,i)=>i&&/^https?:\/\//i.test(line)&&/:$/.test(raw[i-1])?raw[i-1]+' '+line:line);
  const results=rubric.map(c=>{
-   const n=norm(c.label);let re=null;
-   if(/du an|kinh nghiem/.test(n))re=/du an|tham gia .*nghien cuu|thuc tap|nghien cuu|project/;
-   else if(/ca nhan|phan viec|vai tro|dong gop/.test(n))re=/\b(toi|minh|em|ca nhan|phu trach|dam nhiem) (da |truc tiep )?(viet|xay|thiet ke|tao|tong hop|phu trach|dung|phan tich|tham gia|lap|thuc hien|nghien cuu|dieu phoi|dam nhiem)/;
+   const n=norm(c.label),project=/du an|kinh nghiem/.test(n),testPlan=/phuong phap kiem thu|ke hoach kiem thu|kiem chung|thu nghiem|do luong/.test(n);let re=null;
+   if(project)re=/du an|tham gia .*nghien cuu|thuc tap|nghien cuu|project/;
+   else if(/ca nhan|phan viec|vai tro|dong gop/.test(n))re=/\b(toi|minh|em|ca nhan|phu trach|dam nhiem) (da |truc tiep )?(viet|xay|thiet ke|tao|tong hop|phu trach|dung|phan tich|tham gia|lap|thuc hien|nghien cuu|dieu phoi|dam nhiem|chuan hoa|soan)/;
    else if(/ket qua|so lieu|thanh tich/.test(n))re=/(tong hop|thu duoc|xu ly|khao sat|giam|tang|dat|phan tich|thu thap).{0,40}\d+/;
    else if(/van de|nhu cau|insight/.test(n))re=/kho khan|nham|khong tim|van de|bat tien|gap kho|nhu cau/;
+   else if(/\btra loi co nguon\b|\b(trich dan|dan nguon)\b/.test(n))re=/\b(cau tra loi|tra loi|trich dan|dan nguon|tim doan)\b.{0,90}\b(nhan nguon|kem nguon|kem trich dan|ma nguon|so muc|doan trich|nguon tham chieu)\b/;
    else if(/giai phap|san pham/.test(n))re=/giai phap|xay dung|tao ra|thiet ke|de xuat|phat trien/;
-   else if(/kiem chung|thu nghiem|do luong/.test(n))re=/(thu voi|do (luong|so|ty le)|kiem thu|phong van|thu nghiem|kiem chung).{0,65}(nguoi|luot|sinh vien|phan hoi|doi|mau|ty le|thoi gian|khach hang)/;
+   else if(testPlan)re=/(thu voi|do (luong|so|ty le)|kiem thu|phong van|thu nghiem|kiem chung).{0,65}(nguoi|luot|sinh vien|phan hoi|doi|mau|ty le|thoi gian|khach hang|\d+ ca)|\b(?:chay|soan|kiem thu) \d+ ca\b/;
    const demo=demoLink(n),url=demo||/\b(duong dan|link|lien ket|url)\b/.test(n);
    const hit=(demo?demoLines:raw).find(x=>{
     if(/chua (co|lam|dat|thuc hien|tung)|khong (co|lam)|bo sung sau|du dinh se|se bo sung/.test(norm(x))||norm(x)===n)return false;
+    if(project&&/^(?:du an|du an tieu bieu|kinh nghiem|kinh nghiem du an|projects|experience)$/.test(norm(x)))return false;
     if(demo)return hasDemoLink(x);
     if(url)return /https?:\/\/[a-z0-9.-]+\.[a-z]{2,}/i.test(x);
     if(re)return re.test(norm(x));
     const keys=words(c.label).filter(w=>!['bat','buoc','tieu','chi'].includes(w));
     return keys.length&&keys.filter(k=>words(x).includes(k)).length>=Math.ceil(keys.length*.68)&&norm(x)!==n;
    });
-   const found=Boolean(hit);
-   return {...c,found,quote:hit?redact(hit):'',points:found?c.weight:0,note:found?(url?'Có link. BTC cần mở kiểm tra quyền và tương tác.':'Tìm thấy đoạn liên quan, cần kiểm tra chất lượng.'):ocr||!text.trim()?'Tài liệu chưa đọc đủ. Xem trực tiếp.':demo?'Chưa xác định được link demo. BTC cần kiểm tra bài gốc.':'Chưa thấy căn cứ trong phần đã đọc.'};
+   const found=Boolean(hit),planned=testPlan&&found&&/du kien|ke hoach|muc tieu|se |nguong/.test(norm(hit));
+   return {...c,found,quote:hit?redact(hit):'',points:found?c.weight:0,note:found?(url?'Có link. BTC cần mở kiểm tra quyền và tương tác.':planned?'Tìm thấy kế hoạch kiểm thử, chưa phải kết quả thực nghiệm.':'Tìm thấy đoạn liên quan, cần kiểm tra chất lượng.'):ocr||!text.trim()?'Tài liệu chưa đọc đủ. Xem trực tiếp.':demo?'Chưa xác định được link demo. BTC cần kiểm tra bài gốc.':'Chưa thấy căn cứ trong phần đã đọc.'};
  });
  const max=results.reduce((v,x)=>v+x.weight,0);
  const score=ocr||!raw.length||!max?null:Math.round(100*results.reduce((v,x)=>v+x.points,0)/max);

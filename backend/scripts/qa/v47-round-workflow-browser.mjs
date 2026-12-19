@@ -77,7 +77,20 @@ try{
  const [r1,r2]=meta.rounds;
  // Isolated database only: accelerate two time windows rather than running browser overnight.
  const unlock=h.sqlite.prepare('UPDATE competition_rounds SET starts_at=?,ends_at=? WHERE id=?');
- const clock=Date.now();
+ const clock=Math.floor(Date.now()/60000)*60000;
+ const cardPage=await owner.context().newPage();
+ const deadline=(await call(path,200,{session:host.session})).data.competition.registration_close;
+ await cardPage.clock.setFixedTime(new Date(deadline-90000));
+ await cardPage.goto(h.url+'/?v47-page=activities');
+ await cardPage.locator('[data-p="activity-tab:Competitions"]').click();
+ const card=cardPage.locator('.activity-contest[data-a$=":'+path.split('/').pop()+'"]');
+ await card.locator('.activity-art img').waitFor();
+ await card.getByText(/00:01:30/).waitFor();
+ await cardPage.clock.setFixedTime(new Date(deadline-1000));
+ await card.getByText(/00:00:01/).waitFor();
+ await cardPage.clock.setFixedTime(new Date(deadline));
+ await card.getByText('Registration closed',{exact:true}).waitFor();
+ await cardPage.close();
  unlock.run(clock-600000,clock+600000,r1.id);
  async function hostRound(key){
   await a(owner,'go:host').click();await a(owner,'htab:teams').click();
@@ -90,12 +103,21 @@ try{
  }
  const routes=[path+'/round-workflow/'+r1.id+'/entries/'+signed,path+'/round-workflow/'+r2.id+'/entries/'+signed];
  async function submission(key,route,filename){
+  // Only the test tab starts before the opening time. The API clock stays real.
+  await player.clock.setFixedTime(new Date(clock-660000));
   await player.goto(url);
   try{await player.locator('#content .event-page, #content .pool-page').first().waitFor();}catch(e){console.log('COLD ROUND',player.url(),await player.locator('#content').innerText(),errors);throw e;}
   if(!await a(player,'etab:rounds').isVisible())await a(player,'etab:team').click();
   await a(player,'etab:rounds').click();
   await a(player,'part-round:'+key).click();
   const open=a(player,'phase-submit-open:'+key);
+  const tile=a(player,'part-round:'+key);
+  assert.equal(await tile.getAttribute('data-state'),'upcoming');
+  assert.equal(await open.count(),0);
+  await player.clock.setFixedTime(new Date(clock-600000));
+  await open.waitFor({state:'visible',timeout:3500});
+  assert.equal(await tile.getAttribute('data-state'),'live');
+  assert.equal(await tile.getAttribute('aria-pressed'),'true');
   await open.click();
   await player.locator('#phase-file').setInputFiles({name:filename,mimeType:'application/pdf',buffer:pdf});
   await action(player,route+'/pdf',()=>player.locator('#phase-submit button:not([type]), #phase-submit button[type=submit]').last().click(),201);

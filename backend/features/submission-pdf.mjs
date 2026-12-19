@@ -1,20 +1,20 @@
-const limit=1024*1024;
 export const filenameFor=req=>{
  let name;try{name=decodeURIComponent(req.headers.get('X-Hustly-Filename')??'bai-nop.pdf');}catch{return 'bai-nop.pdf';}
  name=name.replace(/[\x00-\x1f\x7f/\\]/g,'').trim().slice(0,100).replace(/\.pdf$/i,'');
  return (name||'bai-nop')+'.pdf';
 };
-export async function readPdf(req){
+export async function readPdf(req,megabytes=1){
+ const limit=megabytes*1048576;
  const media=req.headers.get('Content-Type')?.split(';')[0].toLowerCase();
  if(media!=='application/pdf')throw [415,'Chỉ nhận tệp PDF.'];
  const declared=Number(req.headers.get('Content-Length')??0);
- if(declared>limit)throw [413,'PDF tối đa 1 MB.'];
+ if(declared>limit)throw [413,'PDF tối đa '+megabytes+' MB.'];
  const read=req.body?.getReader();if(!read)throw [400,'Chưa có tệp.'];
  const chunks=[];let n=0;
  for(;;){
   const {value,done}=await read.read();if(done)break;
   n+=value.byteLength;
-  if(n>limit){await read.cancel();throw [413,'PDF tối đa 1 MB.'];}
+  if(n>limit){await read.cancel();throw [413,'PDF tối đa '+megabytes+' MB.'];}
   chunks.push(value);
  }
  const out=new Uint8Array(n);let cursor=0;

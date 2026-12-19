@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import {startHarness} from './harness.mjs';
+import {makeTester} from './contract.mjs';
+import {rubricDraft} from '../../features/grading-rubric.mjs';
+const h=await startHarness('.');
+try{
+ const {signup,call,create}=await makeTester(h);
+ const [a,b,c]=await Promise.all(['grade-test-btc','grade-test-solo','grade-test-other'].map(signup));
+ const day=86400000,now=Date.now(),name='Hồ sơ và CV';
+ const configuration={title:'TEST lỗi rà PDF',organization:'TEST',description:'Test only',teamMin:1,teamMax:1,roundWorkflow:true,
+ registrationOpen:now-day,registrationClose:now+day,submissionClose:now+day*5,
+ rounds:[{name,starts_at:now+day*2,ends_at:now+day*3,submission_kind:'link'},{name:'Nộp proposal',starts_at:now+day*4,ends_at:now+day*5,submission_kind:'link'}]};
+ const body=(path,data,code=200,who=a)=>call(path,code,{body:data,session:who.session}).then(x=>x.data);
+ const draft=await body('/api/organizer/drafts',{configuration},201);
+ const id=(await body('/api/organizer/drafts/'+draft.id+'/publish',{revision:draft.revision},201)).id;
+ const path='/api/competitions/'+id;
+ const round=h.sqlite.prepare('SELECT id FROM competition_rounds WHERE competition_id=? AND position=1').get(id).id;
+ const entry=(await body(path+'/entries',{team:'TEST không lớp chữ',inviteIds:[]},201,b)).id;
+ const grade=(x,status=200,who=a)=>body(path+'/grading',{round,entry,...x},status,who);
+ const upload=path+'/round-workflow/'+round+'/entries/'+entry;
+ await body(upload+'/advance',{},201);
+ h.sqlite.prepare('UPDATE competitions SET registration_close=? WHERE id=?').run(now-300000,id);
+ h.sqlite.prepare('UPDATE competition_rounds SET starts_at=? WHERE id=?').run(now-60000,round);
+ const receipt=await fetch(h.url+upload+'/pdf',{method:'POST',headers:{Cookie:b.session,Origin:h.url,'Content-Type':'application/pdf'},body:'%PDF-1.4\n%%EOF'});
+ assert.equal(receipt.status,201);const result=(await receipt.json()).receipt;
+ const job=()=>h.sqlite.prepare('SELECT * FROM grading_active WHERE round_id=?').get(round);
+ const wait=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,80))}throw Error('timeout')};
+ assert(!job());
+ const rubric=rubricDraft(name);
+ const action={action:'rubric',version:0,rubric,confirmed:true};
+ await grade(action,403,c);
+ await grade({...action,rubric:{...rubric,kind:'proposal'}},422);
+ await grade({...action,rubric:{...rubric,rows:rubric.rows.slice(0,2)}},422);
+ await grade(action);
+ await wait(()=>job()?.state==='unreadable');
+ assert.equal(job().evidence,null);
+ const retry={action:'retry',receipt:result.id,version:1};
+ const first=job().updated;
+ await Promise.all([grade(retry),grade(retry)]);
+ await wait(()=>job()?.state==='unreadable'&&job().updated>first);
+ assert.equal(h.sqlite.prepare('SELECT COUNT(*) n FROM grading_results').get().n,1);
+ await grade({...action,version:1});
+ await wait(()=>job()?.version===2&&job()?.state==='unreadable');
+ await grade(retry,409);await grade({action:'detail'},403,b);
+ await grade({action:'select',version:2,selected:[entry]},409);
+ await grade({action:'confirm',version:2,receipt:result.id,scores:[41,35,25]},422);
+ await grade({action:'confirm',version:2,receipt:result.id,scores:[33,28,17]});
+ const info=await grade({action:'detail'});assert.equal(info.confirmed.score,78);assert.equal(info.evidence,null);
+ assert.equal((await call(path+'/round-workflow',200,{session:b.session})).data.results.length,0);
+ h.sqlite.prepare('UPDATE round_entry_state SET receipt_id=? WHERE round_id=?').run(crypto.randomUUID(),round);
+ assert(!job());assert.equal((await grade({action:'detail'})).confirmed,null);
+ console.log('PASS missing rubric, invalid and wrong-kind rubric, unreadable PDF, retry, dedup, version and receipt isolation, no invented score, participant access denied.');
+}finally{await h.close()}

@@ -1,6 +1,13 @@
 // Binder for real, consented teammates in the original Team Members step.
 export default function addV47RealTeams(source){
  const once=(a,b)=>{if(source.split(a).length!==2)throw Error('v47 real teams hook changed: '+a.slice(0,75));source=source.replace(a,()=>b);};
+ // A team can register without a cover. The hidden picker and preview still work.
+ const coverLabel='Team cover picture <span class="apply-required">*</span>';
+ if(source.split(coverLabel).length!==3)throw Error('v47 cover labels changed.');
+ source=source.replaceAll(coverLabel,'Team cover picture <small class="muted">Optional</small>');
+ once("const coverName=teamCoverPreview?.name||s.applyDraft?.coverName;if(!coverName)return toast('Choose a team cover picture.');",
+  "const coverName=teamCoverPreview?.name||s.applyDraft?.coverName||'';");
+ once("!d?.name||!d.slogan||!d.coverName||!teamSizeInRange(size)","!d?.name||!d.slogan||!teamSizeInRange(size)");
  const from=source.indexOf('  // v47 exposes unnamed slots,'),to=source.indexOf('   .then(r=>({written:true,receipt:r.receipt}));',from);
  if(from<0||to<0)throw Error('Registration bridge not found.');
  source=source.slice(0,from)+
@@ -48,6 +55,8 @@ export default function addV47RealTeams(source){
     queueMicrotask(()=>document.getElementById('v47-incoming-team')?.scrollIntoView({block:'center'}));
    }
   }catch(e){if(seq!==db.seq)return;db.status='error';db.rows=[];db.error=e.message||'Không tải được lời mời.';}
+  // Finish loading invitations for the next step without resetting the team form.
+  if(bridge.session.tab==='apply'&&document.getElementById('apply-team'))return;
   bridge.render();
  }
  function observe(bridge){

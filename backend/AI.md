@@ -53,6 +53,24 @@ Khi BTC ghi “Đường dẫn demo bắt buộc” thành một dòng không c�
 - Bản dựng mặc định không gửi nội dung đến mô hình ngoài. Biến **lúc build** `HUSTLY_WORKERS_AI=1` thêm [binding AI](https://developers.cloudflare.com/workers-ai/configuration/bindings/) cho [Llama 3.3 70B](https://developers.cloudflare.com/workers-ai/models/llama-3.3-70b-instruct-fp8-fast/). Khi bật, mô hình có thể nhận văn bản khi tự điền hoặc câu hỏi cùng các đoạn được chọn. Đối với bài nộp, cần thêm lựa chọn của BTC để gửi các đoạn đã lọc. Hệ thống chỉ dùng trích dẫn có trong nguồn. Gợi ý bổ sung của mô hình không tự cộng điểm. Khi mô hình lỗi hoặc quá 8 giây sẽ dùng xử lý cục bộ. Chưa kiểm thử dịch vụ suy luận thật hoặc chi phí.
 - Migration `0022_contest_ai.sql` chỉ tạo thêm bảng và chỉ mục. Không chạy trên production khi chưa được duyệt.
 
+## Khi BTC đổi hướng dẫn
+
+Mở **Đối chiếu thể lệ**, chọn phạm vi, sửa nguồn rồi bấm **Xem ai bị ảnh hưởng**. BTC xem câu cũ và mới, lý do theo người, quyết định xử lý bài đã nộp, chọn tài khoản và sửa nội dung trước khi gửi. Có thể chỉ lưu thể lệ. Phần này cập nhật nguồn hỏi đáp và rà bài của vòng. Các mốc trên lịch, cấu hình đăng ký và kết quả chính thức vẫn do BTC quản lý riêng.
+
+Thí sinh mở **Hỏi về cuộc thi** để xem cập nhật, bấm **Tải lại** nếu đang ở trong hộp thư và chọn **Đã hiểu**. BTC mở lại đúng phạm vi để xem số xác nhận gần nhất. Hộp thư này hoạt động cho cả tài khoản chưa đăng ký ở cuộc thi đang công khai.
+
+Nguồn đối chiếu gồm các phiếu, lần trả lời tự động gần nhất theo chủ đề trong 90 ngày, đội và thành viên đã nhận lời, biên nhận và tín hiệu từ lần BTC rà PDF thật. Nhật ký tự động giữ mã nguồn, người nhận, chủ đề, phiên bản và thời điểm. Không lưu toàn văn câu hỏi tự động hay bản sao CV. Chưa có bằng chứng cho người chỉ xem trang hoặc câu trả lời tự động trước migration. Việc chọn người dùng quy tắc theo chủ đề và so khớp văn bản cục bộ, có thể bỏ sót cách diễn đạt mới. BTC kiểm tra trước khi gửi.
+
+Migration 0023_rule_impact.sql thêm bảng riêng. Chỉ chạy trên DB thử khi chưa có duyệt triển khai. Dùng pdf-lib cho dữ liệu demo và Playwright với Chromium cho kiểm thử giao diện.
+
+```sh
+node backend/scripts/qa/ai-impact.mjs
+node backend/scripts/qa/ai-impact.mjs --browser
+node backend/scripts/qa/ai-impact.mjs --serve
+```
+
+Lệnh cuối tạo một phiên local độc lập. Dùng hai cửa sổ đăng nhập riêng với `thu-btc` và `thu-an`, mật khẩu thử ở trên. Tại vòng Nguyên mẫu, thay nội dung cũ bằng “Bắt buộc nộp đường dẫn demo tương tác. Không chấp nhận ảnh tĩnh.” Bản xem trước có 8 tài khoản, gợi ý 6 người. Sau khi BTC duyệt gửi, An xác nhận. BTC có thể rà PDF Mây xanh theo nguồn mới. Khởi động lại lệnh để tạo dữ liệu demo mới.
+
 ## Kiểm tra
 
 Chạy tuần tự vì các bài kiểm thử trình duyệt dùng chung thư mục build. Các lệnh không cần gửi yêu cầu đến web đang chạy.

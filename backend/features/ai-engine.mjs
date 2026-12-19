@@ -357,4 +357,4 @@ function evaluate(rubric,text,ocr=false){
  const score=ocr||!raw.length||!max?null:Math.round(100*results.reduce((v,x)=>v+x.points,0)/max);
  return {results,score,manual:score===null||results.some(x=>!x.found&&x.mandatory)};
 }
-export default {fold,norm,lines,words,safe,rank,classify,redact,extract,warnings,size,answer,activeFAQ,draftFAQ,criteria,demoLink,evaluate,dateList,personal,pending};
+export default {fold,norm,lines,words,safe,rank,classify,redact,extract,warnings,size,answer,activeFAQ,draftFAQ,criteria,demoLink,evaluate,dateList,personal,pending,storageTopic};

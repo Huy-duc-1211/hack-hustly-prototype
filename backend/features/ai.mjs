@@ -1,8 +1,9 @@
 import A from './ai-engine.mjs';
 import {parseRules,matchSource,review} from './ai-model.mjs';
+import {rememberAnswer,evidenceWrite,ruleImpact,lastChange,updates,acknowledge,roundGuidance} from './ai-impact.mjs';
 
 const uuid='[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}';
-const route=new RegExp('^/api/competitions/('+uuid+')/ai/(inbox|rules|ask|reply|approve|revoke|review|scores)$');
+const route=new RegExp('^/api/competitions/('+uuid+')/ai/(inbox|rules|ask|reply|approve|revoke|review|scores|impact|apply-change|acknowledge)$');
 const localTime=ms=>{
  if(!ms)return null;
  const [date,time]=new Date(ms+7*3600000).toISOString().slice(0,16).split('T');
@@ -30,7 +31,7 @@ async function knowledge({db,id,base,rounds,scope,digest,now}){
  const start=localTime(base.registration_opens_at),end=localTime(base.registration_close);
  const min=meta.teamMin||1,max=meta.teamMax||10;
  const matched=parsed.rounds.find(x=>A.norm(x.name)===A.norm(current?.name));
- const src=[current?.description,matched?.desc,supplement].filter(Boolean).join('\n');
+ const src=roundGuidance(current?.description,matched?.desc,supplement);
  const extra=A.extract(supplement);
  const roundEnd=localTime(current?.ends_at);
  const ownDeadline=A.lines(supplement).filter(s=>/han nop|het han|deadline|nhan bai den/.test(A.norm(s)))
@@ -98,7 +99,7 @@ export async function handleAI({db,user,now,p,verb,req,json,err,readBody,cap,dig
  const [,id,action]=hit||[];
  if(verb!==(action==='inbox'?'GET':'POST'))return err(405,'Phương thức không hỗ trợ.');
  if(!await cap(db,'ai:'+user.id+':'+(action||'extract'),action==='ask'?60:action==='inbox'?300:50,now))return err(429,'Bạn thao tác quá nhanh. Hãy thử lại sau.');
- const b=verb==='POST'?await readBody(req,['review','rules'].includes(action)||extract?460000:16384):{};
+ const b=verb==='POST'?await readBody(req,['review','rules','impact','apply-change'].includes(action)||extract?460000:16384):{};
  if(extract){
   const text=value(b.text,110000,3);
   if(!text)return err(422,'Cần nội dung thể lệ có thể đọc được.');
@@ -107,27 +108,33 @@ export async function handleAI({db,user,now,p,verb,req,json,err,readBody,cap,dig
  const base=await db.prepare("SELECT c.owner_id,c.title,c.organization,c.description,c.registration_close,c.submission_close,c.audience,c.visibility,o.configuration,o.registration_opens_at,EXISTS(SELECT 1 FROM round_workflow_competitions w WHERE w.competition_id=c.id) AS multi FROM competitions c LEFT JOIN competition_organizer o ON o.competition_id=c.id WHERE c.id=? AND c.v47_sample_key IS NULL").bind(id).first();
  if(!base)return err(404,'Không tìm thấy cuộc thi.');
  const owner=base.owner_id===user.id;
- if(!owner&&!['ask','inbox'].includes(action))return err(403,'Chỉ BTC cuộc thi được thao tác.');
+ if(!owner&&!['ask','inbox','acknowledge'].includes(action))return err(403,'Chỉ BTC cuộc thi được thao tác.');
  if(action==='ask'&&owner)return err(403,'BTC trả lời trong hộp câu hỏi.');
  const rounds=(await db.prepare('SELECT id,name,description,starts_at,ends_at,submission_kind FROM competition_rounds WHERE competition_id=? ORDER BY position').bind(id).all()).results;
  const scope=b.scope??'';
  if(scope!==''&&!rounds.some(r=>r.id===scope))return err(422,'Vòng thi không thuộc cuộc thi này.');
  const state=owner?{}:await participantState(db,id,user,scope,base);
  if(!owner&&!state.entry&&base.visibility!=='published')return err(404,'Không tìm thấy cuộc thi.');
+ if(action==='acknowledge'){
+  if(owner||!await acknowledge(db,id,user.id,value(b.id,36),now))return err(404,'Không tìm thấy cập nhật.');
+  return json({ok:true});
+ }
  if(action==='inbox'){
   const columns=owner?'q.*,a.handle':'q.id,q.scope,q.question,q.created_at,q.reply,q.replied_at';
   const sql='SELECT '+columns+' FROM ai_questions q JOIN accounts a ON a.id=q.requester WHERE competition_id=?'+(owner?'':' AND requester=?')+' ORDER BY (q.reply IS NULL) DESC,q.created_at DESC LIMIT 200';
   const items=(await db.prepare(sql).bind(id,...(owner?[]:[user.id])).all()).results;
-  return json({owner,items:items.map(row=>owner?{...row,faq:row.faq?JSON.parse(row.faq):null}:row)});
+  return json({owner,updates:owner?[]:await updates(db,id,user.id),items:items.map(row=>owner?{...row,faq:row.faq?JSON.parse(row.faq):null}:row)});
  }
  const context={db,id,base,rounds,scope,digest,now};
  if(action==='rules'&&b.source!==undefined){
+  if(b.version!==undefined&&b.version!==(await knowledge(context)).version)return err(409,'Nguồn đã thay đổi. Mở lại thể lệ trước khi lưu.');
   const source=typeof b.source==='string'?b.source.trim():null;
   if(source===null||source.length>110000)return err(422,'Thể lệ không hợp lệ.');
   await db.prepare('INSERT INTO ai_rules(competition_id,scope,source,updated_at) VALUES(?,?,?,?) ON CONFLICT(competition_id,scope) DO UPDATE SET source=excluded.source,updated_at=excluded.updated_at WHERE ai_rules.source<>excluded.source').bind(id,scope,source,now).run();
  }
  const kb=await knowledge(context);
- if(action==='rules')return json({source:b.compareOnly?undefined:kb.source,comparison:kb.comparison,warnings:kb.warnings,version:kb.version,description:kb.round.desc.slice(0,1400),model:!!model});
+ if(action==='impact'||action==='apply-change')return ruleImpact(context,kb,b,action,json,err);
+ if(action==='rules')return json({source:b.compareOnly?undefined:kb.source,comparison:kb.comparison,warnings:kb.warnings,version:kb.version,description:kb.round.desc.slice(0,1400),model:!!model,lastChange:b.compareOnly?undefined:await lastChange(db,id,scope)});
  if(action==='ask'){
   const question=value(b.question,800,2);
   if(!question||!A.norm(question))return err(422,'Hãy nhập câu hỏi cụ thể, tối đa 800 ký tự.');
@@ -139,7 +146,10 @@ export async function handleAI({db,user,now,p,verb,req,json,err,readBody,cap,dig
   const calendar=onlyRound?await knowledge({...context,scope:rounds[0].id}):kb;
   const out=await resolveQuestion({...kb,...state,round:onlyRound?{...kb.round,end:calendar.round.end,name:calendar.round.name}:kb.round,
    roundConflict:calendar.roundConflict,entries,now},question,model);
-  if(out.action!=='transfer')return json(out);
+  if(out.action!=='transfer'){
+   if(out.action==='answer'&&!isPrivate(question))await rememberAnswer(context,user.id,kb.version,question,out);
+   return json(out);
+  }
   const fingerprint=await digest(question.toLowerCase().normalize('NFC').replace(/\s+/g,' '));
   const insert=await db.prepare('INSERT OR IGNORE INTO ai_questions(id,competition_id,scope,requester,version,question,fingerprint,created_at) VALUES(?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),id,scope,user.id,kb.version,question,fingerprint,now).run();
   return json({...out,queued:true,duplicate:!insert.meta.changes});
@@ -186,7 +196,10 @@ export async function handleAI({db,user,now,p,verb,req,json,err,readBody,cap,dig
  if(b.entryId){
   const entry=await db.prepare('SELECT * FROM ('+submissions+') WHERE id=?').bind(id,scope,value(b.entryId,36)||'').first();
   if(!entry?.filename||entry.receipt!==b.receipt||b.version!==kb.version)return err(409,'Bài nộp hoặc tiêu chí đã thay đổi.');
-  await db.prepare('INSERT INTO ai_scores(competition_id,scope,entry_id,receipt,version,kind,score,manual,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(competition_id,scope,entry_id,kind) DO UPDATE SET receipt=excluded.receipt,version=excluded.version,score=excluded.score,manual=excluded.manual,updated_at=excluded.updated_at').bind(id,scope,entry.id,entry.receipt,scoreVersion,kind,result.score,Number(result.manual),now).run();
+  await db.batch([
+   db.prepare('INSERT INTO ai_scores(competition_id,scope,entry_id,receipt,version,kind,score,manual,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(competition_id,scope,entry_id,kind) DO UPDATE SET receipt=excluded.receipt,version=excluded.version,score=excluded.score,manual=excluded.manual,updated_at=excluded.updated_at').bind(id,scope,entry.id,entry.receipt,scoreVersion,kind,result.score,Number(result.manual),now),
+   evidenceWrite(db,id,scope,entry.id,entry.receipt,text,b.partial===true,b.pages)
+  ]);
  }
  return json({...result,kind});
 }

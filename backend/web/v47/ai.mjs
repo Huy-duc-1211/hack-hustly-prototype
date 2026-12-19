@@ -160,6 +160,12 @@ async function readFile(f){
  }
 
  let mode='',view='',scope='',kind='cv',version='',items=[],files=[],ticket=0,origin;
+ let impact=null,impactRequest=0,unread=null;
+ function badge(updates){
+  unread=updates.filter(x=>!x.acknowledged_at).length;
+  const b=document.querySelector('[data-ai="ask"]');
+  if(b)b.textContent='Hỏi về cuộc thi'+(unread?' · '+unread+' cập nhật':'');
+ }
  const model=()=>v47EventBridge?.model;
  const name=id=>model().rounds.find(x=>x.id===id)?.name||(id?'Vòng đã thay đổi':'Toàn cuộc thi');
  const keepOpen=()=>!!mode&&view===s.page+'-'+s.tab&&!panel().hidden;
@@ -186,6 +192,13 @@ async function readFile(f){
     button('rules','Đối chiếu thể lệ')+button('inbox','Câu hỏi thí sinh'):
    button('ask','Hỏi về cuộc thi');
   target.insertAdjacentHTML(target.matches('.admin-work,.pool-tab-panel')?'afterbegin':'beforeend','<div class="row" data-no-i18n style="flex-wrap:wrap">'+actions+'</div>');
+  if(!owner){
+   if(unread===null){
+    unread=0;
+    const request=inboxRequest;
+    call('inbox').then(data=>{if(request===inboxRequest)badge(data.updates||[])}).catch(()=>{unread=null});
+   }else if(unread)target.querySelector('[data-ai="ask"]').textContent+=' · '+unread+' cập nhật';
+  }
   if(owner&&new URLSearchParams(location.search).has('rules-retry')){
    toast('Đã đăng cuộc thi. Chưa lưu được thể lệ, hãy nhập lại ở mục Đối chiếu thể lệ.');
    history.replaceState(null,'',location.pathname);
@@ -225,6 +238,12 @@ async function readFile(f){
   // Only restore the same still-open ticket in this signed-in panel.
   const drafts=new Map([...out.querySelectorAll('textarea')].map(el=>[el.id,el.value]));
   const focus=out.contains(document.activeElement)?document.activeElement.id:null;
+  const notices=data.updates||[];
+  if(!model().owner)badge(notices);
+  const inbox=field('updates');
+  if(inbox)inbox.innerHTML=notices.map(x=>section(
+   '<b>Cập nhật từ BTC · '+esc(name(x.scope))+'</b>'+small(new Date(x.created_at).toLocaleString('vi-VN'))+
+   para(x.message)+small(x.guidance)+(x.acknowledged_at?small('Bạn đã xác nhận.'):button('ack','Đã hiểu',x.id,'primary')))).join('');
   items=data.items;out.innerHTML=historyHTML(items);
   for(const el of out.querySelectorAll('textarea')){
    if(drafts.has(el.id))el.value=drafts.get(el.id);
@@ -240,8 +259,8 @@ async function readFile(f){
   if(which==='ask'||which==='inbox'){
    const ask=which==='ask';
    shell(ask?'Hỏi về cuộc thi':'Câu hỏi thí sinh',
-    (ask?options(true)+'<textarea id="ai-question" rows="3" maxlength="800" aria-label="Câu hỏi" placeholder="Ví dụ, đội 3 người có đủ điều kiện không?"></textarea>'+
-     small('AI tra cứu thông tin đã công bố. Câu chưa rõ sẽ tự chuyển đến BTC cùng tên tài khoản. Không nhập mật khẩu hoặc dữ liệu nhạy cảm.')+
+    (ask?'<div id="ai-updates" class="stack"></div>'+options(true)+'<textarea id="ai-question" rows="3" maxlength="800" aria-label="Câu hỏi" placeholder="Ví dụ, đội 3 người có đủ điều kiện không?"></textarea>'+
+     small('Câu chưa rõ được chuyển cho BTC cùng tên tài khoản. Hệ thống ghi nhận chủ đề AI đã trả lời để báo lại khi có thay đổi. Không nhập thông tin nhạy cảm.')+
      button('send','Gửi câu hỏi','','primary')+'<div id="ai-result" aria-live="polite"></div>':'')+
      '<div class="titleline"><h3>'+(ask?'Phản hồi từ BTC':'Hộp thư')+'</h3>'+button('refresh','Tải lại')+'</div><div class="stack" id="ai-history"></div>');
    (field('question')||panel().querySelector('button')).focus();
@@ -249,7 +268,67 @@ async function readFile(f){
   }
   await toolsView();
  }
+ function clearImpact(){
+  ++impactRequest;impact=null;
+  if(field('impact'))field('impact').replaceChildren();
+  const save=panel().querySelector('[data-ai="save"]');
+  if(save)save.textContent='Lưu nguồn trả lời';
+ }
+ function selectedAccounts(){
+  return [...field('impact').querySelectorAll('[data-recipient]:checked')].map(el=>el.value);
+ }
+ function updateCount(){
+  const apply=field('impact')?.querySelector('[data-ai="apply-change"]');
+  if(!apply)return;
+  for(const group of field('impact').querySelectorAll('[data-audience]')){
+   group.querySelector('small').textContent=group.querySelectorAll('[data-recipient]:checked').length+
+    '/'+group.querySelectorAll('[data-recipient]').length+' đã chọn';
+  }
+  const n=selectedAccounts().length;
+  apply.disabled=!n||!field('message').value.trim();
+  apply.textContent='Lưu và gửi cho '+n+' người';
+ }
+ async function analyzeChange(policy='preserve'){
+  const box=field('impact'),source=field('source').value,request=++impactRequest;
+  const chosen=impact?new Set(selectedAccounts()):null,edited=field('message')?.value;
+  impact=null;box.innerHTML=small('Đang đối chiếu hướng dẫn, tài khoản và biên nhận…');
+  const data=await call('impact',{scope,source,version,policy}).catch(e=>{if(request===impactRequest)box.innerHTML=small(e.message);throw e});
+  if(request!==impactRequest||!box.isConnected||source!==field('source').value)return;
+  if(!data.diff.length){box.innerHTML=small('Chưa phát hiện thay đổi nội dung. Không gửi thông báo.');return}
+  impact={...data,source};
+  panel().querySelector('[data-ai="save"]').textContent='Chỉ lưu, không gửi';
+  const changes=data.diff.map(d=>section('<b>'+esc(d.label)+(d.scope&&d.scope!==scope?' · '+esc(name(d.scope)):'')+'</b>'+
+   (d.before?small('Trước đây · '+d.before):'')+para(d.after?'Bản mới · '+d.after:'Đã bỏ khỏi nguồn.'))).join('');
+  const contact=p=>'<label style="display:flex;align-items:flex-start;gap:10px;overflow-wrap:anywhere">'+
+    '<input style="width:auto;flex:none;margin-top:4px" type="checkbox" data-recipient value="'+esc(p.account)+'" '+
+    ((chosen?chosen.has(p.account):p.selected)?'checked':'')+'><span><b>@'+esc(p.handle)+'</b> · '+
+    esc(p.team||'Chưa đăng ký')+'<br><span class="small muted">'+esc(p.reasons.join(' '))+'</span></span></label>';
+  const order=['guidance','review','registered','waiting','unknown','covered'];
+  const contacts=order.map(g=>{
+   const rows=data.rows.filter(p=>p.group===g);
+   if(!rows.length)return '';
+   return '<details data-audience="'+g+'" '+(g==='guidance'||data.rows.length<4?'open':'')+'>'+
+    '<summary>'+esc(rows[0].groupLabel)+' · <small class="muted"></small></summary>'+
+    '<div class="stack" style="padding-top:8px">'+rows.map(contact).join('')+'</div></details>';
+  }).join('');
+  box.style.scrollMarginTop='12px';
+  box.innerHTML='<h3>Ai có thể bị ảnh hưởng?</h3>'+small('Đang xem trước. Chưa lưu thể lệ hoặc gửi thông báo.')+
+   changes+para(data.rows.length+' tài khoản · '+data.teamCount+' đội · '+data.outside+' người chưa đăng ký')+
+   (data.rows.length?
+    (data.rows.some(p=>p.submitted)?'<label>Bài đã có biên nhận<select id="ai-policy"><option value="preserve">Giữ hướng dẫn cũ cho bài đã nộp</option><option value="review" '+
+     (policy==='review'?'selected':'')+'>BTC đối chiếu trước khi yêu cầu bổ sung</option></select></label>':'')+
+    contacts+
+    small('Mỗi tài khoản nhận tối đa một cập nhật trong Hỏi về cuộc thi. Giữ nguyên bài nộp và quyết định của BTC.')+
+    '<label>Nội dung gửi chung<textarea id="ai-message" rows="4" maxlength="1800">'+esc(edited??data.message)+'</textarea></label>'+
+    '<details><summary>Lời nhắn thêm theo tình trạng</summary>'+[...new Set(data.rows.map(p=>p.guidance))].map(t=>small(t)).join('')+'</details>'+
+    button('apply-change','Lưu và gửi','','primary'):
+    small('Chưa tìm thấy người liên quan trong dữ liệu hiện có. BTC có thể lưu thể lệ hoặc đăng thông báo chung.'))+
+    small('Đối chiếu theo dữ liệu đã lưu. Không xác định được người chỉ xem trang hoặc nhận câu trả lời tự động trước khi có nhật ký.');
+  updateCount();
+  box.scrollIntoView({block:'nearest'});
+ }
  async function toolsView(){
+  clearImpact();
   const t=++ticket;
   const rules=mode==='rules';
   shell(rules?'Đối chiếu thể lệ':'Rà soát bài nộp',options(rules)+'<div class="stack" id="ai-tools">Đang đọc tiêu chí…</div>');
@@ -260,7 +339,9 @@ async function readFile(f){
   if(rules){
    field('tools').innerHTML=small('Thể lệ dùng để trả lời thí sinh. Nội dung riêng của vòng cũng là tiêu chí rà soát bài. Chỉ lưu tài liệu công khai.')+
     fileBox+'<textarea id="ai-source" rows="8" maxlength="110000" placeholder="Dán thể lệ hoặc mô tả yêu cầu, mỗi tiêu chí một dòng. Ví dụ, Kinh nghiệm dự án 40 điểm">'+esc(kb.source)+'</textarea>'+
-    button('save','Lưu nguồn trả lời','','primary')+
+    '<div class="row" style="flex-wrap:wrap">'+button('impact','Xem ai bị ảnh hưởng')+button('save','Lưu nguồn trả lời','','primary')+'</div>'+
+    '<div class="stack" id="ai-impact" aria-live="polite"></div>'+
+    (kb.lastChange?small('Lần gửi gần nhất · '+kb.lastChange.confirmed+'/'+kb.lastChange.sent+' người đã xác nhận.'): '')+
     (kb.warnings.length?section('<b>Khác thể lệ</b>'+para(kb.warnings.join('\n'))+small('BTC vẫn có thể giữ cấu hình đang dùng.')):small(kb.source?'Chưa thấy sai khác ở các trường đọc được.':'Chưa có tài liệu bổ sung. AI vẫn dùng thông tin cuộc thi.'))+
     (scope?button('review-scope','Rà soát bài vòng này'):'');
    return;
@@ -291,7 +372,7 @@ async function readFile(f){
  }
  async function check(id){
   const out=field('report'),row=files.find(x=>x.id===id);
-  let file=field('file').files[0],text=field('text').value.trim(),partial=false;
+  let file=field('file').files[0],text=field('text').value.trim(),partial=false,pages;
   out.textContent='Đang đọc bài…';
   if(row){
    const location=v47EventBridge.api+(model().roundWorkflow?'/round-workflow/'+scope:'')+'/entries/'+id+'/pdf';
@@ -299,9 +380,9 @@ async function readFile(f){
    if(!res.ok)throw Error('Không mở được bản nộp.');
    file=new File([await res.blob()],'submission.pdf');
   }
-  if(file)({text,partial}=await readFile(file));
+  if(file)({text,partial,pages}=await readFile(file));
   if(!out.isConnected)return;
-  const report=await call('review',{scope,kind,version,text,partial,semantic:!!field('semantic')?.checked,entryId:row?.id,receipt:row?.receipt});
+  const report=await call('review',{scope,kind,version,text,partial,pages,semantic:!!field('semantic')?.checked,entryId:row?.id,receipt:row?.receipt});
   if(!out.isConnected)return;
   if(row){row.score=report.score;row.manual=report.manual;renderFiles()}
   const missing=report.results.filter(x=>x.mandatory&&!x.found);
@@ -318,9 +399,23 @@ async function readFile(f){
   if(action==='close'){close();return}
   if(['rules','review','inbox','ask'].includes(action))return open(action,b);
   if(action==='refresh')return refresh();
+  if(action==='ack'){await call('acknowledge',{id:key});return refresh()}
+  if(action==='impact')return analyzeChange();
+  if(action==='apply-change'){
+   if(!impact||impact.source!==field('source').value)throw Error('Hãy phân tích lại bản vừa sửa.');
+   const current=ticket;
+   const result=await call(action,{scope,source:impact.source,policy:impact.policy,key:impact.key,version,
+    message:field('message').value,recipients:selectedAccounts()});
+   if(current!==ticket||!keepOpen())return;
+   comparison=undefined;
+   await toolsView();
+   if(!scope){comparison=(await call('rules',{scope:'',compareOnly:true})).comparison;warn()}
+   state('Đã lưu thể lệ và gửi cập nhật cho '+result.sent+' người.');
+   return;
+  }
   if(action==='save'){
    const current=ticket;
-   const saved=await call('rules',{scope,source:field('source').value});
+   const saved=await call('rules',{scope,source:field('source').value,version});
    comparison=saved.comparison;warn();
    if(current!==ticket||!keepOpen())return;
    await toolsView();state('Đã lưu nguồn trả lời.');return;
@@ -362,10 +457,14 @@ async function readFile(f){
  document.addEventListener('input',e=>{
   if(e.target.closest('#create-basic,#host-info-form'))setTimeout(warn,0);
   if(e.target.id==='ai-min')renderFiles();
+  if(e.target.id==='ai-source')clearImpact();
+  if(e.target.id==='ai-message')updateCount();
  });
  document.addEventListener('change',async e=>{
   try{
    const id=e.target.id;
+   if(e.target.matches('[data-recipient]')){updateCount();return}
+   if(id==='ai-policy'){await analyzeChange(e.target.value);return}
    if(e.target.closest('#create-basic,#host-info-form'))setTimeout(warn,0);
    if(id==='ai-scope'){
     scope=e.target.value;kind='';ticket++;
@@ -374,12 +473,13 @@ async function readFile(f){
    }
    if(id==='ai-kind'){kind=e.target.value;await toolsView()}
    if(id==='ai-file'&&mode==='rules'&&e.target.files.length){
+    clearImpact();
     const area=field('source'),save=panel().querySelector('[data-ai="save"]');
     save.disabled=true;state('Đang đọc tệp…');
     try{
      const data=await readFile(e.target.files[0]);
      if(data.partial)throw Error('Có trang không đọc được. Hãy kiểm tra và dán lại đủ nội dung.');
-     if(area.isConnected){area.value=data.text;state('Đã đọc tệp. Kiểm tra trước khi lưu.')}
+     if(area.isConnected){clearImpact();area.value=data.text;state('Đã đọc tệp. Kiểm tra trước khi lưu.')}
     }finally{save.disabled=false}
    }
   }catch(error){state(error.message)}

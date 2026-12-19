@@ -44,5 +44,17 @@ try{
  assert.match((await send(other,'ask',{question})).body,/cổng chính/);
  await send(owner,'revoke',{id:row.id});
  assert.equal((await send(other,'ask',{question})).queued,true);
+ const version=(await send(owner,'rules',{})).version;
+ const draft={source:'Lệ phí tham gia 50.000 đồng.',version};
+ const plan=await send(owner,'impact',draft);
+ assert.deepEqual(plan.rows.map(x=>x.handle),[user.handle]);
+ const change={...draft,key:plan.key,message:plan.message,recipients:plan.rows.map(p=>p.account)};
+ assert.equal((await send(owner,'apply-change',change)).sent,1);
+ await send(owner,'apply-change',change,409);
+ const [update]=(await send(user,'inbox')).updates;
+ assert.equal((await send(other,'inbox')).updates.length,0);
+ await send(other,'acknowledge',{id:update.id},404);
+ await send(user,'acknowledge',{id:update.id});
+ assert.equal((await send(owner,'rules',{})).lastChange.confirmed,1);
  console.log('PASS local workerd + D1 migrations, owner and two participants, knowledge and private inbox.');
 }finally{await mf.dispose()}

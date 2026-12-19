@@ -118,6 +118,20 @@ try{
  await P.locator('#ai-tools details [data-ai="check"]').click();
  await P.locator('#ai-report').getByText(/60\/100/).waitFor();
  await ai(P,'close').click();
+ // Missing unweighted evidence stays visible even at full coverage of weighted criteria.
+ await call('/api/competitions/'+id+'/ai/rules',200,{session:host.session,body:{scope:round,source:'Giải pháp: 100 điểm\nĐường dẫn demo bắt buộc.'}});
+ await ai(P,'review').click();
+ await P.locator('#ai-tools summary').filter({hasText:'Kiểm tra một tài liệu riêng'}).click();
+ await P.locator('#ai-text').fill('Giải pháp hỗ trợ đọc màn hình. Tài liệu tham khảo: https://example.org/paper.pdf');
+ await P.locator('#ai-tools details [data-ai="check"]').click();
+ await P.locator('#ai-report').getByText('Chưa đủ bằng chứng bắt buộc').waitFor();
+ assert.match(await P.locator('#ai-report').innerText(),/100\/100 · Cần xem lại/);
+ assert.doesNotMatch(await P.locator('#ai-report').innerText(),/· 0\/0/);
+ await P.locator('#ai-text').fill('Giải pháp hỗ trợ đọc màn hình. Demo: https://example.org/app');
+ await P.locator('#ai-tools details [data-ai="check"]').click();
+ await P.locator('#ai-report').getByText(/Có bằng chứng/).waitFor();
+ assert.doesNotMatch(await P.locator('#ai-report').innerText(),/Chưa đủ bằng chứng bắt buộc/);
+ await ai(P,'close').click();
  T=await open(student,390);
  await T.goto(url);
  await ai(T,'ask').click();
@@ -144,6 +158,13 @@ try{
  await P.locator('#ai-history').getByText(/Đã thu hồi/).waitFor();
  await ask(U,'Xe buýt đưa đón có không?');
  await U.locator('#ai-result').getByText(/Đã chuyển/).waitFor();
+ const locker='Có phải tủ gửi đồ miễn phí ở sảnh B không?';
+ await ask(T,locker);
+ await T.locator('#ai-history').getByText(locker,{exact:true}).waitFor();
+ assert.match(await T.locator('#ai-result').innerText(),/Đã chuyển tới BTC/);
+ assert.doesNotMatch(await T.locator('#ai-result').innerText(),/Miễn phí tham gia/);
+ await ai(P,'refresh').click();
+ await P.locator('#ai-history').getByText(locker,{exact:true}).waitFor();
  assert.deepEqual(errors,[]);
  console.log('PASS v47 browser: PDF + DOCX, inline mismatch, publish, round criteria, CV/proposal, mobile questions, private replies, reuse and revocation.');
 }catch(e){

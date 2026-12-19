@@ -67,6 +67,62 @@ test('Đọc trọng số',()=>assert.deepEqual(A.criteria('Vai trò cá nhân: 
 test('Proposal thiếu link thực tế',()=>assert.equal(A.evaluate(A.criteria(round.desc),'Ảnh chụp giao diện. Thử với 5 người mới.').manual,true));
 test('Đủ 2 căn cứ',()=>assert.equal(A.evaluate(A.criteria(round.desc),'Thử với 5 người mới. Demo https://example.invalid/link').score,100));
 test('Không tin tiêu đề',()=>assert.equal(A.evaluate(A.criteria(round.desc),'Kế hoạch kiểm chứng sẽ bổ sung sau.').score,0));
+const proposalText='Nhóm xây dựng giải pháp hỗ trợ người dùng đọc màn hình. Đã thử với 30 sinh viên, giảm 20% thời gian thao tác.';
+const proposalWeights='Giải pháp: 40 điểm\nKết quả có số liệu: 35 điểm\n';
+const demoRule='Đường dẫn demo bắt buộc';
+const demoRubric=A.criteria(proposalWeights+demoRule+': 25 điểm','proposal');
+for(const sample of ['','Tài liệu tham khảo: https://example.org/paper.pdf','Tham khảo: https://example.org/demo',
+ 'https://example.org/project','Repo: https://github.com/example/demo','Demo: https://example.org/slide.pdf','https://example.org/demo (Tài liệu tham khảo)',
+ 'Ảnh demo: https://example.org/image.png','Chưa có demo: https://example.org/demo',
+ 'Demo chưa hoàn tất, nguồn: https://example.org/project','Xem tài liệu https://example.org/demo.pdf?x=1',
+ 'Tài liệu tham khảo:\nhttps://example.org/demo','Demo: https://example.org/guide.pdf#page=3']){
+ test('Không nhầm tài liệu với demo · '+sample,()=>{
+  const result=A.evaluate(demoRubric,proposalText+'\n'+sample);
+  assert.equal(result.score,75);assert.equal(result.manual,true);
+  assert.equal(result.results.find(x=>x.mandatory).quote,'');
+ });
+}
+for(const sample of ['Demo tương tác: https://example.org/app','Link demo:\nhttps://example.org/app',
+ 'https://example.test/demo','https://www.figma.com/proto/xyz/app',
+ 'Tài liệu tham khảo: https://example.org/paper.pdf\nDemo: https://example.org/run']){
+ test('Ghi nhận minh chứng demo · '+sample,()=>{
+  const result=A.evaluate(demoRubric,proposalText+'\n'+sample);
+  assert.equal(result.score,100);assert.equal(result.manual,false);
+  const demo=result.results.find(x=>x.mandatory);
+  assert.match(demo.quote,/https/);assert.match(demo.note,/BTC/);
+ });
+}
+test('Tách điều kiện bắt buộc không trọng số khỏi điểm',()=>{
+ const c=A.criteria(proposalWeights+demoRule+'.\n'+demoRule+'.');
+ assert.deepEqual(c.map(x=>x.weight),[40,35,0]);
+ for(const [text,manual] of [['',true],['Tài liệu: https://example.org/file.pdf',true],['Demo: https://example.org/run',false]]){
+  const out=A.evaluate(c,proposalText+'\n'+text);
+  assert.equal(out.score,100);assert.equal(out.manual,manual);
+ }
+});
+test('Yêu cầu bắt buộc có thể đứng trước trọng số hoặc là một câu riêng',()=>{
+ const c=A.criteria('Bắt buộc nộp đường dẫn demo.\n'+proposalWeights+'Đường dẫn demo: 25 điểm');
+ assert.equal(c.length,3);assert.equal(c.find(x=>x.mandatory).weight,25);
+ assert.equal(A.evaluate(c,proposalText).manual,true);
+});
+test('Không biến điều kiện tùy chọn thành bắt buộc',()=>{
+ for(const line of ['Link demo không bắt buộc.','Không bắt buộc nộp link demo.','Link demo (không bắt buộc): 25 điểm']){
+  const c=A.criteria(proposalWeights+line);
+  assert.equal(c.some(x=>x.mandatory),false);
+ }
+});
+test('Không bỏ điều kiện CV không trọng số',()=>{
+ const c=A.criteria('Kinh nghiệm dự án: 100 điểm\nĐóng góp cá nhân bắt buộc.');
+ const out=A.evaluate(c,'Dự án phần mềm.');
+ assert.equal(out.score,100);assert.equal(out.manual,true);
+ assert.equal(A.evaluate(c,'Dự án phần mềm. Tôi đã thiết kế giao diện.').manual,false);
+});
+test('Giữ tiêu chí suy ra từ mô tả khi có yêu cầu không trọng số',()=>{
+ const c=A.criteria('Mô tả giải pháp.\nBắt buộc cung cấp link demo.');
+ assert.deepEqual(c.map(x=>x.weight),[25,0]);
+ assert.equal(A.evaluate(c,proposalText).manual,true);
+ assert.equal(A.criteria('Mô tả giải pháp.\nKhông bắt buộc có demo.').some(x=>x.mandatory),false);
+});
 check('Chứng chỉ không phải demo','Có cấp chứng chỉ Figma không?',null,{},'transfer');
 check('Hỏi xe không trả lời sĩ số','Đội 3 người có xe đưa đón không?',null,{},'transfer');
 check('Không lấy phí dự thi cho workshop','Workshop mất phí không?',null,{event:{...event,general:'Miễn phí tham gia. Workshop tổ chức ở hội trường.'}},'transfer');
@@ -102,6 +158,28 @@ check('Giờ mở theo UTC+7','Mấy giờ mở đơn?',/09:30/,{event:{...event
 check('Lãng phí sách không phải phí thi','Mất phí thi không?',/Miễn phí/,{event:{...event,general:'Giảm lãng phí sách. Miễn phí thi.'}});
 check('Kinh phí giải thưởng không phải phí thi','Lệ phí?',/Miễn phí/,{event:{...event,general:'Miễn phí tham gia. Hỗ trợ kinh phí 10 triệu đồng.'}});
 check('Phí riêng không suy ra từ phí đăng ký','Phí gửi xe bao nhiêu?',null,{},'transfer');
+const lockerQ='Có phải tủ gửi đồ miễn phí ở sảnh B không?';
+const locker={...faq,q:'Có tủ gửi balô ở lối vào không?',a:'Có tủ gửi balô miễn phí ở sảnh B, bên trái lối vào.'};
+for(const q of [lockerQ,'Tu giu do o sanh B co mien phi khong?','Gửi ba lô có mất phí không?','Locker miễn phí ở đâu?','Địa điểm gửi hành lý có thu phí không?']){
+ check('Không lấy phí dự thi cho dịch vụ · '+q,q,null,{},'transfer');
+}
+for(const line of ['Tủ gửi đồ ở sảnh B.','Tủ gửi đồ miễn phí.','Tủ gửi đồ ở sảnh B, miễn phí tham gia cuộc thi.','Tủ gửi đồ ở sảnh B. Gửi xe miễn phí.']){
+ check('Không ghép sai căn cứ · '+line,lockerQ,null,{event:{...event,general:'Miễn phí tham gia. '+line}},'transfer');
+}
+check('Chỉ có tủ miễn phí chưa rõ lệ phí cuộc thi','Lệ phí bao nhiêu?',null,{event:{...event,general:locker.a}},'transfer');
+check('Lệ phí riêng khi có tủ miễn phí','Phí đăng ký bao nhiêu?',/120.000/,{event:{...event,general:locker.a+' Lệ phí đăng ký 120.000 đồng.'}});
+check('Có nguồn đầy đủ về tủ và phí',lockerQ,/sảnh B/,{entries:[locker]});
+check('Có câu trả lời ngắn cho đúng dịch vụ',lockerQ,/miễn phí/,{entries:[{...locker,a:'Ở sảnh B, miễn phí.'}]});
+check('Không dùng phí thay địa điểm','Tủ giữ đồ miễn phí ở đâu?',null,{event:{...event,general:'Tủ gửi đồ miễn phí.'}},'transfer');
+check('Không dùng dịch vụ chung xác nhận ngoại lệ','Gửi balô qua đêm miễn phí không?',null,{entries:[locker]},'transfer');
+check('Phân biệt sảnh B với B1','Tủ gửi đồ miễn phí ở sảnh B1 đúng không?',null,{entries:[locker]},'transfer');
+check('Balô là giải thưởng không phải dịch vụ','Giải nhất có bao gồm balô không?',/balô/,{entries:[locker],event:{...event,prizes:[{title:'Giải nhất',description:'Một chiếc balô'}]}});
+check('Đồ án không phải đồ gửi','Gửi đồ án dự thi có mất phí không?',/Miễn phí/);
+check('Nguồn ghi rõ phí và địa điểm trong thể lệ',lockerQ,/10.000/,{event:{...event,general:'Miễn phí tham gia. Tủ gửi đồ ở sảnh B thu phí 10.000 đồng.'}});
+check('Không suy diễn từ câu hỏi trong FAQ',lockerQ,null,{entries:[{...locker,q:lockerQ,a:'Có tủ gửi đồ ở sảnh B.'}]},'transfer');
+check('Không dùng FAQ tủ sai phạm vi',lockerQ,null,{entries:[{...locker,round:0}]},'transfer');
+check('Không dùng FAQ tủ đã thu hồi',lockerQ,null,{entries:[{...locker,state:'revoked'}]},'transfer');
+check('Thông tin tủ mâu thuẫn',lockerQ,null,{entries:[locker],event:{...event,general:'Tủ gửi đồ ở sảnh B thu phí 10.000 đồng.'}},'transfer');
 check('Giải theo hạng','Giải thưởng cho giải nhì?',/2 triệu/,{event:{...event,prizes:[{title:'Giải nhất',description:'5 triệu'},{title:'Giải nhì',description:'2 triệu'}]}});
 check('Hạng giải không có trong danh sách','Giải ba là gì?',null,{event:{...event,prizes:[{title:'Giải nhất',description:'5 triệu'}]}},'transfer');
 test('Không lặp hướng dẫn từ tài liệu và mô tả vòng',()=>{

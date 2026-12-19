@@ -39,6 +39,10 @@ Trong màn hình quản lý đội, mở **Rà soát bài nộp**. Chọn vòng 
 
 Điểm là tỉ lệ trọng số của các tiêu chí tìm thấy bằng chứng, chuẩn hóa về 100. Cần đọc lại bằng chứng và kiểm tra chất lượng. PDF đọc thiếu không có điểm tổng. Đây là dữ liệu hỗ trợ BTC, không làm thay đổi nhận xét, trạng thái hay kết quả thí sinh. Khi rà một PDF trong hệ thống, D1 chỉ lưu thêm điểm gợi ý và cờ kiểm tra theo biên nhận và phiên bản nguồn. Hồ sơ thử không lưu điểm. Nội dung văn bản được xử lý trên Worker, không ghi thêm bản CV vào D1. Đường dẫn bài nộp không được tự mở. Bản v47 này chưa có bài kiểm tra IQ.
 
+Khi BTC ghi “Đường dẫn demo bắt buộc” thành một dòng không có điểm, hệ thống vẫn đối chiếu điều kiện này riêng. Điểm gợi ý giữ nguyên theo các mục có trọng số. Nếu không tìm thấy minh chứng, báo cáo hiện **Chưa đủ bằng chứng bắt buộc** và danh sách hồ sơ hiện **Cần xem lại**, kể cả khi điểm đạt 100/100.
+
+Để kiểm tra, dùng tiêu chí “Đường dẫn demo bắt buộc: 25 điểm”. Thử lần lượt “Tài liệu tham khảo: https://example.org/paper.pdf” và “Demo tương tác: https://example.org/app”. Chỉ dòng thứ hai có căn cứ về demo. Việc nhận diện dựa trên nhãn và dạng URL. Hệ thống không mở liên kết. BTC vẫn cần kiểm tra quyền xem, nội dung và khả năng tương tác. Các vòng có tiêu chí demo hoặc yêu cầu bắt buộc cần rà lại nếu điểm được lưu từ bản cũ.
+
 ### Kho trả lời và giới hạn
 
 - API dùng phiên, kiểm tra tài khoản, nguồn yêu cầu và quyền theo cuộc thi của Worker. Các bản mẫu giữ nguyên chế độ xem.

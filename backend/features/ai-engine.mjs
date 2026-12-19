@@ -117,6 +117,21 @@ function draftFAQ(q,a){
 function activeFAQ(entries,id,round,version,now=Date.now()){
  return entries.filter(x=>x.event===id&&x.round===round&&x.version===version&&x.state==='approved'&&(!x.until||new Date(x.until).getTime()>now)&&safe(x.a)&&safe(x.q));
 }
+const storageTopic=/\b(?:lockers?|tu ca nhan|(?:gui|giu|cat|trong|bao quan|(?:tu|cho|noi|khu) (?:de|dung)) (?:do(?! an\b)|ba ?lo|hanh l[yi]|tui|va ?li|tu trang))\b/;
+// A single source must cover the requested details. A question is not proof of its own premise.
+function storageEvidence(n){
+ const cost=/\b(?:phi|tien|gia|free|bao nhieu|may k)\b/.test(n.replace(/\btham gia\b/g,''));
+ const location=/\b(?:o dau|cho nao|dia diem|vi tri|o sanh nao|noi nao)\b/.test(n);
+ const details=n.match(/\b(?:(?:sanh|tang|cong|khu|toa|phong) (?:[a-z]\d*|\d+[a-z]?)|loi vao|loi ra|qua dem|bao lau|may gio|mo cua|dong cua|tien coc|boi thuong|kich thuoc|laptop)\b/g)||[];
+ return ({text,quote})=>lines(text).some(line=>{
+  const s=norm(line);
+  if(!storageTopic.test(s)&&!storageTopic.test(norm(quote)))return false;
+  if(/\b(?:dang k[yi]|du thi|tham gia|gui xe|workshop)\b/.test(s))return false;
+  if(cost&&!/\b(?:mien phi|(?:co|khong|mat|ton|thu|tra|dong) (?:phi|tien)|free|\d+ ?(?:dong|d|vnd|k))\b/.test(s))return false;
+  if(location&&!/\b(?:sanh|tang|cong|quay|khu|toa|phong|loi vao|loi ra|ben trai|ben phai)\b/.test(s))return false;
+  return details.every(detail=>(' '+s+' ').includes(' '+detail+' '));
+ });
+}
 function answer(ctx,text){
  const q=clean(text),n=norm(q),kind=classify(q),round=ctx.round,evt=ctx.event;
  const yes=(body,source,quote)=>({body,source,quote,action:'answer'}), no=(body='Mình chưa tìm thấy căn cứ phù hợp trong thể lệ hoặc hướng dẫn đã duyệt.')=>({body,source:'Chờ ban tổ chức',action:'transfer'});
@@ -136,11 +151,21 @@ function answer(ctx,text){
  if(explicit.length>1)return {body:'Bạn đang hỏi vòng nào? Chọn một vòng và gửi lại câu hỏi.',action:'clarify'};
  const r=explicit[0]&&explicit[0].id!==round.id?explicit[0]:round;
  const base=evt.general||'';
- const faq=activeFAQ(ctx.entries||[],evt.id,r.id,evt.version,ctx.now);
+ const approved=activeFAQ(ctx.entries||[],evt.id,r.id,evt.version,ctx.now);
  const source='Thể lệ · '+r.name;
  // The same official line often exists in both the imported booklet and
  // the organizer's form. Keep distinct statements for conflict checks.
  const sentences=[...new Set(lines(r.desc).filter(safe))],general=[...new Set(lines(base).filter(safe))];
+ const docs=[...sentences.map(text=>({text,src:source})),...general.map(text=>({text,src:'Thông tin cuộc thi'}))];
+ if(storageTopic.test(n)){
+   const candidates=[...approved.map(f=>({text:f.a,src:'BTC đã duyệt · '+r.name,quote:f.q})),...docs]
+    .filter(storageEvidence(n));
+   if(!candidates.length)return no('Chưa đủ thông tin xác nhận về dịch vụ gửi đồ.');
+   if(new Set(candidates.map(x=>norm(x.text))).size>1)return no('Có nhiều hướng dẫn gửi đồ cần BTC đối chiếu.');
+   const item=candidates[0];
+   return yes(item.text,item.src,item.quote||item.text);
+ }
+ const faq=approved.filter(f=>!storageTopic.test(norm(f.q+' '+f.a)));
  if(/to chuc o dau|dia diem|thi o dau|thi tai dau|to chuc tai dau/.test(n)){
    const place=[...sentences,...general].find(t=>/dia diem|to chuc tai/.test(norm(t)));
    if(place||evt.location)return yes(place||evt.location,'Thông tin cuộc thi',place);
@@ -218,14 +243,13 @@ function answer(ctx,text){
    const pageLine=sentences.find(x=>/\d+ trang/.test(norm(x)));return pageLine?yes(pageLine,source,pageLine):no();
  }
  if(/can nop gi|nop nhung gi|yeu cau (cua |nop |vong |ho so|proposal)|ho so gom|nop gi|can nhung gi|de bai|the le vong/.test(n)&&sentences.length)return yes(sentences.slice(0,6).join(' '),source);
- const docs=[...sentences.map(text=>({text,src:source})),...general.map(text=>({text,src:'Thông tin cuộc thi'}))];
  const hits=rank(q,docs).filter(x=>x.score>.29&&x.common.length>=Math.min(2,words(q).length)&&words(q).length>0);
  const fee=/\b(le phi|chi phi|mat phi|mien phi|dong phi|thu phi|ton phi|phi (dang k[yi]|du thi|tham gia)|phi bao nhieu)\b/.test(n);
  if(fee){
   // "lãng phí", "kinh phí" and incidental costs do not describe an entry fee.
   const fees=docs.filter(x=>{
    const s=norm(x.text);
-   return /\b(le phi|mien phi|thu phi|mat phi|dong phi|ton phi|phi (dang k[yi]|du thi|tham gia)|phi thi)\b/.test(s)&&
+   return !storageTopic.test(s)&&/\b(le phi|mien phi|thu phi|mat phi|dong phi|ton phi|phi (dang k[yi]|du thi|tham gia)|phi thi)\b/.test(s)&&
     !/\b(hoc phi|van chuyen|ban quyen|workshop|gui xe|an uong|di lai|khoa hoc|tai lieu|phan mem|luu tru|giao hang|su dung thu)\b/.test(s);
   });
   const rates=new Set(fees.map(({text})=>/mien phi|khong (thu|mat|ton|dong)/.test(norm(text))?'0':text.match(/\d[\d., ]*(?=\s*(?:đồng|đ|vnd|vnđ|k\b))/iu)?.[0].replace(/\D/g,'')).filter(Boolean));
@@ -237,23 +261,44 @@ function answer(ctx,text){
  return no();
 }
 
+const requiredLabel=n=>!/\b(khong|chua) (bat buoc|can|phai)\b/.test(n)&&/\b(bat buoc|phai (co|nop|gui|dinh kem|cung cap))\b/.test(n);
+const demoLink=n=>/\b(demo|prototype|figma|ban chay|ban mau tuong tac)\b/.test(n)&&
+ (/\b(duong dan|link|lien ket|url)\b/.test(n)||/^(?:demo|prototype)(?: bat buoc)?$/.test(n));
 function criteria(desc,type){
- const out=[];const push=(label,weight,mandatory=false)=>{if(label&&!out.some(x=>norm(x.label)===norm(label)))out.push({label,weight,mandatory})};
- for(const v of lines(desc).filter(safe)){
+ const out=[],required=[],byLabel=new Map();
+ const source=lines(desc).filter(safe);
+ function push(label,weight,mandatory=false){
+  const key=clean(norm(label).replace(/\b(bat buoc|phai co)\b/g,''));
+  const existing=byLabel.get(key);
+  if(existing)existing.mandatory||=mandatory;
+  else if(label){
+   const item={label,weight,mandatory};
+   byLabel.set(key,item);out.push(item);
+  }
+ }
+ for(const v of source){
+  const n=norm(v);
   const m=v.match(/^(?:[-*•]\s*)?(.{2,110}?)\s*[:(–-]?\s*(\d{1,3})\s*(?:%|điểm|pts?)\s*\)?[.]?$/iu);
-  if(m){push(m[1].replace(/^tiêu chí\s*[:\-]?\s*/iu,''),Math.max(1,Math.min(100,+m[2])),/bat buoc/.test(norm(v)));continue}
+  if(m)push(m[1].replace(/^tiêu chí\s*[:\-]?\s*/iu,''),Math.min(100,+m[2]),requiredLabel(n));
+  else if(requiredLabel(n))required.push(v.replace(/^[-*•]\s*|[.;]$/gu,''));
  }
  if(!out.length){
-  const n=norm(desc);
+  const n=source.map(norm).filter(s=>!requiredLabel(s)&&!s.includes('khong bat buoc')).join(' ');
   if(/du an|kinh nghiem|nghien cuu/.test(n))push('Kinh nghiệm dự án',35);
   if(/ca nhan|vai tro|phan viec|dong gop/.test(n))push('Đóng góp cá nhân',35);
   if(/bang chung|ket qua|so lieu|thanh tich/.test(n))push('Kết quả có số liệu',30);
   if(/van de|insight|nhu cau/.test(n))push('Vấn đề người dùng',25);
   if(/giai phap|san pham/.test(n))push('Giải pháp',25);
   if(/kiem chung|thu nghiem|do luong/.test(n))push('Kế hoạch kiểm chứng',25);
-  if(/demo|duong dan|link/.test(n))push('Đường dẫn demo',25,true);
+  if(/demo|duong dan|link/.test(n)&&!required.some(s=>demoLink(norm(s))))push('Đường dẫn demo',25,true);
  }
- if(!out.length)for(const s of lines(desc).filter(safe).slice(0,6))if(s.length>4)push(s.slice(0,110),1);
+ // Check unweighted requirements even when the scored rubric already totals 100.
+ for(const label of required){
+  const weighted=demoLink(norm(label))&&out.find(x=>demoLink(norm(x.label)));
+  if(weighted)weighted.mandatory=true;
+  else push(label,0,true);
+ }
+ if(!out.length)for(const s of source.slice(0,6))if(s.length>4&&!norm(s).includes('khong bat buoc'))push(s.slice(0,110),1);
  return out;
 }
 // PDF text extraction inserts hard newlines at the page width. Join only
@@ -270,8 +315,24 @@ function measurements(text){
  }
  return parts.join('\n');
 }
+// Identify a demo reference from its label or an unambiguous prototype path.
+// Never open participant URLs. Access and interactivity still require organizer review.
+function hasDemoLink(line){
+ const links=[...line.matchAll(/https?:\/\/[^\s<>"']+/gi)];
+ if(links.length!==1)return false;
+ const match=links[0],caption=norm(line.replace(match[0],' '));
+ if(/\b(tai lieu|tham khao|reference|nguon|repo|ma nguon|source code|anh|screenshot|slide|chua|khong co|vi du)\b/.test(caption))return false;
+ let url;
+ try{url=new URL(match[0].replace(/[.,;:!?)\]]+$/g,''))}catch{return false}
+ if(!/\.[a-z]{2,}$/i.test(url.hostname)||url.username||url.password||
+    /\.(?:pdf|docx?|pptx?|xlsx?|png|jpe?g|gif|webp|zip|txt|md)$/i.test(url.pathname))return false;
+ if(/\b(demo|prototype|figma|ban chay|ban mau tuong tac)\b/.test(caption))return true;
+ return /^(?:www\.)?figma\.com$/i.test(url.hostname)&&/^\/proto\/[^/]+/.test(url.pathname)||
+  /(?:^|\/)(?:demo|prototype)\/?$/i.test(url.pathname);
+}
 function evaluate(rubric,text,ocr=false){
  const raw=lines(measurements(text)).filter(safe).filter(t=>!/@|^(?:email|điện thoại|sđt|ngày sinh|giới tính|tên trường|họ tên|địa chỉ|quốc tịch|tôn giáo|dân tộc|tình trạng hôn nhân|date of birth|gender|address|nationality)\s*:/i.test(t));
+ const demoLines=raw.map((line,i)=>i&&/^https?:\/\//i.test(line)&&/:$/.test(raw[i-1])?raw[i-1]+' '+line:line);
  const results=rubric.map(c=>{
    const n=norm(c.label);let re=null;
    if(/du an|kinh nghiem/.test(n))re=/du an|tham gia .*nghien cuu|thuc tap|nghien cuu|project/;
@@ -280,19 +341,20 @@ function evaluate(rubric,text,ocr=false){
    else if(/van de|nhu cau|insight/.test(n))re=/kho khan|nham|khong tim|van de|bat tien|gap kho|nhu cau/;
    else if(/giai phap|san pham/.test(n))re=/giai phap|xay dung|tao ra|thiet ke|de xuat|phat trien/;
    else if(/kiem chung|thu nghiem|do luong/.test(n))re=/(thu voi|do (luong|so|ty le)|kiem thu|phong van|thu nghiem|kiem chung).{0,65}(nguoi|luot|sinh vien|phan hoi|doi|mau|ty le|thoi gian|khach hang)/;
-   const url=/duong dan|link demo|lien ket|demo url/.test(n);
-   const hit=raw.find(x=>{
+   const demo=demoLink(n),url=demo||/\b(duong dan|link|lien ket|url)\b/.test(n);
+   const hit=(demo?demoLines:raw).find(x=>{
     if(/chua (co|lam|dat|thuc hien|tung)|khong (co|lam)|bo sung sau|du dinh se|se bo sung/.test(norm(x))||norm(x)===n)return false;
+    if(demo)return hasDemoLink(x);
     if(url)return /https?:\/\/[a-z0-9.-]+\.[a-z]{2,}/i.test(x);
     if(re)return re.test(norm(x));
     const keys=words(c.label).filter(w=>!['bat','buoc','tieu','chi'].includes(w));
     return keys.length&&keys.filter(k=>words(x).includes(k)).length>=Math.ceil(keys.length*.68)&&norm(x)!==n;
    });
    const found=Boolean(hit);
-   return {...c,found,quote:hit?redact(hit):'',points:found?c.weight:0,note:found?(url?'Có link. BTC cần mở kiểm tra quyền và tương tác.':'Tìm thấy đoạn liên quan, cần kiểm tra chất lượng.'):ocr||!text.trim()?'Tài liệu chưa đọc đủ. Xem trực tiếp.':'Chưa thấy căn cứ trong phần đã đọc.'};
+   return {...c,found,quote:hit?redact(hit):'',points:found?c.weight:0,note:found?(url?'Có link. BTC cần mở kiểm tra quyền và tương tác.':'Tìm thấy đoạn liên quan, cần kiểm tra chất lượng.'):ocr||!text.trim()?'Tài liệu chưa đọc đủ. Xem trực tiếp.':demo?'Chưa xác định được link demo. BTC cần kiểm tra bài gốc.':'Chưa thấy căn cứ trong phần đã đọc.'};
  });
  const max=results.reduce((v,x)=>v+x.weight,0);
  const score=ocr||!raw.length||!max?null:Math.round(100*results.reduce((v,x)=>v+x.points,0)/max);
  return {results,score,manual:score===null||results.some(x=>!x.found&&x.mandatory)};
 }
-export default {fold,norm,lines,words,safe,rank,classify,redact,extract,warnings,size,answer,activeFAQ,draftFAQ,criteria,evaluate,dateList,personal,pending};
+export default {fold,norm,lines,words,safe,rank,classify,redact,extract,warnings,size,answer,activeFAQ,draftFAQ,criteria,demoLink,evaluate,dateList,personal,pending};

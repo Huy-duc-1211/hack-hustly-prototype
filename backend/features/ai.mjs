@@ -168,22 +168,25 @@ export async function handleAI({db,user,now,p,verb,req,json,err,readBody,cap,dig
  }
  const kind=b.kind;
  if(!['cv','proposal'].includes(kind)||!kb.current)return err(422,'Chọn vòng thi và loại tài liệu.');
+ const rubric=A.criteria(kb.round.desc||kb.source,kind).filter(x=>!sensitive(x.label)&&A.safe(x.label))
+  .filter((x,i)=>i<20||x.mandatory);
+ // Recheck old demo and mandatory suggestions without invalidating unrelated scores or FAQs.
+ const scoreVersion=rubric.some(x=>x.mandatory||A.demoLink(A.norm(x.label)))?'review2:'+kb.version:kb.version;
  const submissions=base.multi?
   'SELECT e.id,e.team,r.receipt_id receipt,r.submission_filename filename FROM entries e JOIN round_entry_state r ON e.id=r.entry_id AND r.competition_id=e.competition_id WHERE e.competition_id=? AND r.round_id=? AND r.receipt_id IS NOT NULL':
   "SELECT e.id,e.team,e.submission_receipt_id receipt,e.submission_filename filename FROM entries e JOIN competition_rounds r ON r.competition_id=e.competition_id AND r.submission_kind='link' WHERE e.competition_id=? AND r.id=? AND e.submission_receipt_id IS NOT NULL";
  if(action==='scores'){
-  const list=(await db.prepare('SELECT x.*,s.score,s.manual,s.updated_at FROM ('+submissions+') x LEFT JOIN ai_scores s ON x.id=s.entry_id AND s.competition_id=? AND s.scope=? AND s.kind=? AND s.receipt=x.receipt AND s.version=? ORDER BY s.score DESC,x.team LIMIT 200').bind(id,scope,id,scope,kind,kb.version).all()).results;
+  const list=(await db.prepare('SELECT x.*,s.score,s.manual,s.updated_at FROM ('+submissions+') x LEFT JOIN ai_scores s ON x.id=s.entry_id AND s.competition_id=? AND s.scope=? AND s.kind=? AND s.receipt=x.receipt AND s.version=? ORDER BY s.score DESC,x.team LIMIT 200').bind(id,scope,id,scope,kind,scoreVersion).all()).results;
   return json({list,multi:!!base.multi});
  }
  const text=value(b.text,110000,5);
  if(!text)return err(422,'Chưa đọc được nội dung. BTC cần kiểm tra tài liệu gốc.');
- const rubric=A.criteria(kb.round.desc||kb.source,kind).filter(x=>!sensitive(x.label)&&A.safe(x.label)).slice(0,20);
  if(!rubric.length)return err(422,'Hãy bổ sung tiêu chí cho vòng này trước khi rà soát.');
  const result=await review(b.semantic===true?model:null,rubric,text,b.partial===true);
  if(b.entryId){
   const entry=await db.prepare('SELECT * FROM ('+submissions+') WHERE id=?').bind(id,scope,value(b.entryId,36)||'').first();
   if(!entry?.filename||entry.receipt!==b.receipt||b.version!==kb.version)return err(409,'Bài nộp hoặc tiêu chí đã thay đổi.');
-  await db.prepare('INSERT INTO ai_scores(competition_id,scope,entry_id,receipt,version,kind,score,manual,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(competition_id,scope,entry_id,kind) DO UPDATE SET receipt=excluded.receipt,version=excluded.version,score=excluded.score,manual=excluded.manual,updated_at=excluded.updated_at').bind(id,scope,entry.id,entry.receipt,kb.version,kind,result.score,Number(result.manual),now).run();
+  await db.prepare('INSERT INTO ai_scores(competition_id,scope,entry_id,receipt,version,kind,score,manual,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(competition_id,scope,entry_id,kind) DO UPDATE SET receipt=excluded.receipt,version=excluded.version,score=excluded.score,manual=excluded.manual,updated_at=excluded.updated_at').bind(id,scope,entry.id,entry.receipt,scoreVersion,kind,result.score,Number(result.manual),now).run();
  }
  return json({...result,kind});
 }

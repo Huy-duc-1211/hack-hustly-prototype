@@ -49,6 +49,36 @@ try{
  assert.equal((await save(rule)).warnings.length>0,true);
  assert.equal((await ask('Đội 1 người được không?')).action,'transfer');
  assert.match((await ask('Có mất phí không?')).body,/Miễn phí/);
+ // Replay the participant's nine requests after the organizer withdrew just one FAQ.
+ const guest=await signup('ai-guest');
+ const locker='Có tủ gửi balô ở lối vào không?',alternate='Ở lối vào có tủ gửi balô không?';
+ const recording='Có bản ghi buổi hướng dẫn không?',caption='Bản ghi buổi hướng dẫn có phụ đề tiếng Việt.';
+ const lockerReply='Có tủ gửi balô miễn phí ở sảnh B, bên trái lối vào.';
+ const learn=async(q,a)=>{
+  assert.equal((await ask(q)).queued,true);
+  const row=(await inbox(o)).find(t=>t.question===q);
+  await approve(row.id,a);
+  return row.id;
+ };
+ const lockerId=await learn(locker,lockerReply);
+ await learn(recording,caption);
+ assert.equal((await ask(alternate,'',guest)).body,lockerReply);
+ await post('revoke',{id:lockerId});
+ const requests=[locker,alternate,'Em muốn gửi balo thì gửi ở đâu ạ?','gui balo o dau vay ad?',
+  'Có mất tiền gửi balô không?','Có phải tủ gửi đồ miễn phí ở sảnh B không?'];
+ for(const [i,q] of [...requests,alternate,alternate].entries()){
+  const out=await ask(q,'',guest);
+  assert.equal(out.action,'transfer',q);
+  assert.equal(out.queued,true);
+  assert.equal(out.duplicate,i>=requests.length);
+  assert.doesNotMatch(out.body,/sảnh B|miễn phí tham gia/i);
+ }
+ const control=await ask(recording,'',guest);
+ assert.equal(control.body,caption);
+ assert.match(control.source,/BTC đã duyệt/);
+ const queue=(await inbox(o)).filter(t=>t.handle===guest.handle&&!t.reply);
+ assert.deepEqual(queue.map(t=>t.question).sort(),[...requests].sort());
+ assert.equal((await inbox(p)).find(t=>t.id===lockerId).reply,lockerReply);
  assert.match((await ask('Giới hạn bao nhiêu trang?',r)).body,/2 trang/);
  assert.doesNotMatch((await ask('Cần nộp gì?',r)).body,/video/);
  const question='Có thể nộp prototype Figma thay web không?';
@@ -127,6 +157,28 @@ try{
  await save('Dự án: 80 điểm',r);
  await post('review',body,o,409);
  assert.equal((await post('scores',{scope:r,kind:'cv'})).list[0].score,null);
+ // Keep scores and required checks independent. Do not reuse pre-fix cached totals.
+ const weights='Giải pháp: 40 điểm\nKết quả có số liệu: 35 điểm\n';
+ const demo='Đường dẫn demo bắt buộc';
+ const content='Nhóm xây dựng giải pháp cho sinh viên. Đã giảm 20% thời gian thao tác.';
+ const ref=content+' Tài liệu tham khảo: https://example.org/paper.pdf';
+ const weighted=await save(weights+demo+': 25 điểm',r);
+ const withLink={...body,kind:'proposal',text:ref,version:weighted.version};
+ const currentScore=async()=>(await post('scores',{scope:r,kind:'proposal'})).list[0];
+ const bad=await post('review',withLink);
+ assert.equal(bad.score,75);assert.equal(bad.manual,true);
+ assert.equal((await currentScore()).manual,1);
+ sql('UPDATE ai_scores SET score=100,manual=0,version=? WHERE entry_id=? AND kind=?').run(weighted.version,reg.id,'proposal');
+ assert.equal((await currentScore()).score,null);
+ const verified=await post('review',{...withLink,text:content+' Demo: https://example.org/app'});
+ assert.equal(verified.score,100);assert.equal((await currentScore()).manual,0);
+ const required=await save(weights+demo+'.',r);
+ assert.equal((await currentScore()).score,null);
+ const missing=await post('review',{...withLink,version:required.version});
+ assert.equal(missing.score,100);assert.equal(missing.manual,true);
+ assert.equal(missing.results.find(x=>x.mandatory).weight,0);
+ assert.equal((await currentScore()).manual,1);
+ await post('review',withLink,o,409);
  assert.deepEqual({...sql('SELECT status,review FROM entries WHERE id=?').get(reg.id)},{status:'submitted',review:null});
  assert.equal(sql('SELECT COUNT(*) n FROM competitions WHERE v47_sample_key IS NOT NULL').get().n,13);
  const fake=response=>({run:async()=>({response:JSON.stringify(response)})});

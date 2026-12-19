@@ -304,9 +304,13 @@ async function readFile(f){
   const report=await call('review',{scope,kind,version,text,partial,semantic:!!field('semantic')?.checked,entryId:row?.id,receipt:row?.receipt});
   if(!out.isConnected)return;
   if(row){row.score=report.score;row.manual=report.manual;renderFiles()}
+  const missing=report.results.filter(x=>x.mandatory&&!x.found);
+  const summary=report.score!==null?'Điểm gợi ý '+report.score+'/100'+(report.manual?' · Cần xem lại':''):
+   report.results.some(x=>x.weight)?'Tài liệu chưa đọc đủ. BTC kiểm tra thủ công.':'Kiểm tra điều kiện bắt buộc, không tính điểm.';
   out.innerHTML='<h3>'+esc(row?.team||'Kết quả rà soát')+'</h3>'+
-   (report.score===null?para('Tài liệu chưa đọc đủ. BTC kiểm tra thủ công.'):para('Điểm gợi ý '+report.score+'/100'+(report.manual?' · Cần xem lại':'')))+
-   report.results.map(x=>section('<b>'+esc(x.label)+' · '+(report.score===null?'—':x.points)+'/'+x.weight+'</b>'+para(x.quote||x.suggestion)+small(x.note))).join('');
+   (missing.length?'<div class="note warn"><b>Chưa đủ bằng chứng bắt buộc</b>'+para(missing.map(x=>x.label).join(' · '))+'</div>':'')+
+   para(summary)+report.results.map(x=>section('<b>'+esc(x.label)+' · '+
+    (x.weight?(report.score===null?'—':x.points)+'/'+x.weight:(x.found?'Có bằng chứng':'Cần xem lại'))+'</b>'+para(x.quote||x.suggestion)+small(x.note))).join('');
   out.scrollIntoView({block:'nearest'});
  }
 

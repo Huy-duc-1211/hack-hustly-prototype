@@ -120,6 +120,7 @@ const edits=[
 import addContestAI from './ai.mjs';
 import addV47PoolTeamCards from './pool-team-cards.mjs';
 import addLiveDeadlines from './live-deadlines.mjs';
+import addHostOverview from './host-overview.mjs';
 export default function buildV47(source){
  if(createHash("sha256").update(source).digest("hex")!==sourceHash)throw Error("V47 baseline mismatch; review the API overlay before building.");
  const lines=source.match(/[^\n]*\n|[^\n]+$/g)||[];
@@ -131,5 +132,5 @@ export default function buildV47(source){
  const projects=addProjectContent(addProfileReport(addProjectManagement(addProjectWrites(onData))));
  const events=addHostInfoDb(addHostNotices(addHostTeams(addEventAccuracy(projects))));
  const complete=patchNotificationPreferences(addV47RealRounds(addV47RealTeams(addV47ResultTools(events))));
- return scopeV47App(addLiveDeadlines(addV47ParticipantRounds(addV47PoolTeamCards(addContestAI(complete)))));
+ return scopeV47App(addHostOverview(addLiveDeadlines(addV47ParticipantRounds(addV47PoolTeamCards(addContestAI(complete))))));
 }

@@ -1,6 +1,8 @@
 /** Keep original event screens and show the true state/timeline of connected events. */
 export default function addEventAccuracy(source){
  const once=(a,b)=>{if(source.split(a).length!==2)throw Error('v47 event data anchor changed: '+a.slice(0,100));source=source.replace(a,()=>b);};
+ const missed='<p class="small muted closed-hint">Missed it? Follow the rounds live in the pool and get notified when the next season opens.</p>';
+ once(missed,"'+(t.registered?'':'"+missed+"')+'");
  once("ends:endLabel(raw.registration_close),","ends:endLabel(raw.registration_close),actualRegistrationClose:Number(raw.registration_close),actualSubmissionEnds:endLabel(raw.submission_close),actualSubmissionClose:Number(raw.submission_close),");
 
  once("function competitionEvent(t,c,main){",String.raw`function v47RegistrationClock(deadline,now=Date.now()){

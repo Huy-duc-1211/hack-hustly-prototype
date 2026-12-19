@@ -61,13 +61,22 @@ async function documents({db,req,user,verb,json,err},id){
  const parts=await all(db.prepare('SELECT bytes FROM grading_file_parts WHERE file_id=? ORDER BY part').bind(id));
  return new Response(new Blob(parts.map(x=>new Uint8Array(x.bytes))),{headers:{'Content-Type':'application/pdf','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"sandbox; default-src 'none'",'Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(f.name)}});
 }
-async function dashboard(db,c,json,rounds){
- const configs=await all(db.prepare(`SELECT r.*,f.name AS filename FROM grading_current r LEFT JOIN grading_files f ON f.id=r.file_id WHERE r.competition_id=?`).bind(c));
- const lists=await all(db.prepare('SELECT * FROM grading_lists WHERE competition_id=?').bind(c));
- const teams=await all(db.prepare(`SELECT e.id,e.team,1+COALESCE(json_array_length(e.application_json,'$.members'),0) AS people FROM entries e WHERE competition_id=? ORDER BY created_at`).bind(c));
- const marks=await all(db.prepare(`SELECT s.round_id,s.entry_id,s.receipt_id,s.submission_filename,g.state,g.updated,json_extract(g.evidence,'$.score') AS score,
- json_extract(g.confirmed,'$.score') AS official FROM round_entry_state s LEFT JOIN grading_active g USING(competition_id,round_id,entry_id) WHERE s.competition_id=?`).bind(c));
- const file=await db.prepare('SELECT id,name FROM grading_files WHERE competition_id=? ORDER BY created_at DESC LIMIT 1').bind(c).first();
+async function dashboard(db,c,json,roundQuery){
+ // Use a single owner-authorized D1 snapshot for all counts and marks.
+ const [rounds,configs,lists,teams,marks,files]=(await db.batch([
+  roundQuery,
+  db.prepare(`SELECT r.*,f.name AS filename FROM grading_current r LEFT JOIN grading_files f ON f.id=r.file_id WHERE r.competition_id=? ORDER BY r.round_id`).bind(c),
+  db.prepare('SELECT * FROM grading_lists WHERE competition_id=? ORDER BY round_id').bind(c),
+  db.prepare(`SELECT e.id,e.team,e.status,
+   (e.submission_receipt_id IS NOT NULL OR e.project_url IS NOT NULL OR e.status IN ('submitted','reviewed')) AS submitted,
+   1+COALESCE(json_array_length(e.application_json,'$.members'),0) AS people
+   FROM entries e WHERE competition_id=? ORDER BY e.created_at,e.id`).bind(c),
+  db.prepare(`SELECT s.round_id,s.entry_id,s.receipt_id,s.submission_filename,g.state,g.updated,json_extract(g.evidence,'$.score') AS score,
+   json_extract(g.confirmed,'$.score') AS official FROM round_entry_state s LEFT JOIN grading_active g USING(competition_id,round_id,entry_id)
+   WHERE s.competition_id=? ORDER BY s.round_id,s.entry_id`).bind(c),
+  db.prepare('SELECT id,name FROM grading_files WHERE competition_id=? ORDER BY created_at DESC LIMIT 1').bind(c)
+ ])).map(row=>row.results);
+ const file=files[0]??null;
  return json({managed:managed(rounds),teams,marks,file,configs:configs.map(x=>({...x,rubric:JSON.parse(x.rubric)})),
   lists:lists.map(x=>({...x,selected:JSON.parse(x.selected)}))});
 }
@@ -81,8 +90,9 @@ export async function handleGrading(ctx){
  const c=ctx.contest=m[1];
  const event=await db.prepare('SELECT owner_id,visibility FROM competitions WHERE id=? AND v47_sample_key IS NULL').bind(c).first();
  if(!event||event.owner_id!==user.id)return err(403,'Chỉ BTC cuộc thi được xem bảng chấm.');
- const rounds=await all(db.prepare(`SELECT r.* FROM competition_rounds r JOIN round_workflow_competitions w USING(competition_id) WHERE r.competition_id=? ORDER BY position`).bind(c));
- if(verb==='GET')return dashboard(db,c,json,rounds);
+ const roundQuery=db.prepare(`SELECT r.* FROM competition_rounds r JOIN round_workflow_competitions w USING(competition_id) WHERE r.competition_id=? ORDER BY position`).bind(c);
+ if(verb==='GET')return dashboard(db,c,json,roundQuery);
+ const rounds=await all(roundQuery);
  const b=await readBody(req,60000),r=b.round,e=b.entry;
  if(b.action==='attach'&&typeof b.file==='string'){
   const ok=await db.prepare('UPDATE grading_files SET competition_id=? WHERE id=? AND owner=? AND (competition_id IS NULL OR competition_id=?)').bind(c,b.file,user.id,c).run();
@@ -90,12 +100,12 @@ export async function handleGrading(ctx){
  }
  const round=rounds.find(x=>x.id===r);
  if(!round||!managed(rounds))return err(422,'Cần vòng nhận CV hoặc proposal riêng.');
- const config=await db.prepare(current).bind(c,r).first();
- const list=await db.prepare('SELECT * FROM grading_lists WHERE competition_id=? AND round_id=?').bind(c,r).first();
  if(b.action==='detail'){
   const row=await db.prepare(active).bind(c,r,e).first();
   return json({evidence:JSON.parse(row?.evidence||'null'),confirmed:JSON.parse(row?.confirmed||'null'),receipt:row?.receipt,version:row?.version});
  }
+ const config=await db.prepare(current).bind(c,r).first();
+ const list=await db.prepare('SELECT * FROM grading_lists WHERE competition_id=? AND round_id=?').bind(c,r).first();
  if(b.action==='publish'&&list?.published)return json({published:list.published});
  if(event.visibility!=='published'||list?.published||b.version!==(config?.version||0))return err(409,closed);
  const guard=[c,r,c];

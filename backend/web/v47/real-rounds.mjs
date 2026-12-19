@@ -45,8 +45,8 @@ export default function addV47RealRounds(source){
   bridge.render();
  }
  function observe(bridge){
-  if(!bridge.model.roundWorkflow)return;
   if(bridge.model.owner)grading.observe();
+  if(!bridge.model.roundWorkflow)return;
   db.bridge=bridge;
   if(db.state==='idle'&&(bridge.model.owner||bridge.model.entry))void load(bridge);
  }

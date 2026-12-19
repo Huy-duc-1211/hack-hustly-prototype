@@ -167,7 +167,30 @@ export function installGrading(rubricDraft){
   }
  }
 
- let data=null,loading=false,failed=false,seq=0,poll;
+ let data=null,loading=false,failed=false,seq=0,poll,lastView='',needsRefresh=false;
+ const currentView=()=>s.page==='host'&&v47EventBridge?.model?.owner&&
+  (s.tab==='overview'||s.tab==='teams')?s.tab+':'+(s.tab==='teams'?s.hostRound:''):'';
+ const paused=()=>document.hidden||document.querySelector('dialog[open],.modalback [role="dialog"]')||document.activeElement?.closest('#participant-search');
+ const scheduleRefresh=()=>{
+  clearTimeout(poll);
+  if(!currentView()||document.hidden)return;
+  const active=s.tab==='teams'&&v47EventBridge.model.roundWorkflow;
+  poll=setTimeout(checkForUpdates,failed?4500:active?1000:3600);
+ };
+ function checkForUpdates(){
+  if(!currentView())return;
+  if(paused()){needsRefresh=true;scheduleRefresh();return}
+  if(loading){needsRefresh=true;return}
+  void refresh();
+ }
+ function resume(){
+  if(!currentView()||document.hidden)return;
+  checkForUpdates();
+ }
+ document.addEventListener('visibilitychange',resume);
+ window.addEventListener('focus',resume);
+ window.addEventListener('pageshow',resume);
+ document.addEventListener('close',()=>{if(needsRefresh&&!loading)resume()},true);
  const config=r=>data?.configs.find(c=>c.round_id===r.id);
  const list=r=>data?.lists.find(c=>c.round_id===r.id);
  const file=r=>config(r)?.file_id?{id:config(r).file_id,name:config(r).filename}:data?.file;
@@ -186,23 +209,34 @@ export function installGrading(rubricDraft){
   return ({ready:'Có gợi ý',unreadable:'Không đọc được PDF',failed:'Rà thất bại',running:'Rà thất bại',manual:'Cần xem thủ công'})[x.state]||'Đã nộp';
  }
  async function refresh(redraw=false){
-  const n=++seq;loading=true;
+  clearTimeout(poll);
+  const n=++seq;loading=true;needsRefresh=false;
   try{
    const next=await api();if(n!==seq)return;
-   const changed=JSON.stringify(next)!==JSON.stringify(data);
+   // Never interrupt an edit or replace a page the organizer has left.
+   if(!redraw&&(!currentView()||paused())){needsRefresh=true;return}
+   const changed=failed||JSON.stringify(next)!==JSON.stringify(data);
    data=next;failed=false;
-   if(redraw||changed)v47EventBridge.render();
-  }catch{if(n===seq){failed=true;if(!data||redraw)v47EventBridge.render()}}
-  finally{if(n===seq)loading=false}
+   if(currentView()&&(redraw||changed))v47EventBridge.render();
+  }catch{
+   if(n===seq){
+    const firstFailure=!failed;failed=true;
+    if(currentView()&&(redraw||firstFailure)&&!paused())v47EventBridge.render();
+   }
+  }finally{
+   if(n===seq){
+    loading=false;
+    if(needsRefresh&&currentView()&&!paused())void refresh();
+    else scheduleRefresh();
+   }
+  }
  }
  function observe(){
-  if(s.page!=='host'||s.tab!=='teams'||!v47EventBridge?.model?.owner||!v47EventBridge.model.roundWorkflow)return;
-  if(!data&&!loading&&!failed)void refresh();
-  if(!poll)poll=setInterval(()=>{
-   if(s.page!=='host'||s.tab!=='teams'){clearInterval(poll);poll=null;return}
-   if(loading||document.hidden||document.querySelector('dialog[open]')||document.activeElement?.closest('#participant-search'))return;
-   void refresh();
-  },3500);
+  const next=currentView();
+  if(next===lastView)return;
+  lastView=next;
+  clearTimeout(poll);
+  if(next)checkForUpdates();
  }
  function stages(r,guidance,item){
   const c=config(r),l=list(r),done=!!l?.published;
@@ -339,5 +373,6 @@ export function installGrading(rubricDraft){
   }).finally(()=>{b.disabled=false;const el=b.closest('.grade-editor');if(el)status(el)});
  },true);
  const teams=()=>data?.teams;
- return {creator,parse,upload,published,preview,observe,stages,roster,eligible,warn,refresh,teams};
+ const snapshot=()=>data;
+ return {creator,parse,upload,published,preview,observe,stages,roster,eligible,warn,refresh,teams,snapshot};
 }

@@ -30,6 +30,7 @@ export async function startHarness(input, {AI,localAcademicDemo=false}={}) {
    function bind(...args) {
     const row=()=>stmt.get(...args)??null;
     const result=()=>{
+      if(/^\s*SELECT\b/i.test(sql))return {success:true,results:stmt.all(...args),meta:{changes:0}};
       const info=stmt.run(...args);
       return {success:true,results:[],meta:{changes:info.changes,last_row_id:Number(info.lastInsertRowid)}};
     };

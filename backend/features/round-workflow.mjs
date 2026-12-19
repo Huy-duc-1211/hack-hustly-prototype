@@ -49,7 +49,12 @@ export async function handleRoundWorkflow(ctx){
  if(graded){
   if(action==='link')return err(422,'Vòng này nhận một PDF.');
   if(action==='review'||action==='advance'&&round!==stages[0].id)return err(owner?409:403,'Dùng bảng điểm và công bố kết quả vòng thi.');
-  if(await db.prepare('SELECT 1 FROM grading_lists WHERE competition_id=? AND round_id=? AND published IS NOT NULL').bind(contest,round).first())return err(409,'Đã công bố kết quả.');
+  if(await db.prepare('SELECT 1 FROM grading_lists WHERE competition_id=? AND round_id=? AND published IS NOT NULL').bind(contest,round).first()){
+   // An outstanding upload can reset the connection before the browser gets the
+   // rejection. Finish reading the leader's bounded PDF, without ever storing it.
+   if(action==='pdf'&&leader)await readPdf(req);
+   return err(409,'Đã công bố kết quả.');
+  }
  }
  if(action==='advance'){
   if(!owner)return err(403,'Chỉ ban tổ chức được chuyển vòng.');
